@@ -7,14 +7,17 @@ import {
   AdminLoansView,
   AdminMembersView,
 } from './components/AdminLoansFinesView';
+import { AdminProfileView } from './components/AdminProfileView';
 import { AdminSettingsView } from './components/AdminSettingsView';
 import { BookDetailModal } from './components/BookDetailModal';
 import { BookReader } from './components/BookReader';
 import { BorrowModal } from './components/BorrowModal';
+import { LoginView } from './components/LoginView';
 import { Sidebar } from './components/Sidebar';
 import { TopHeader } from './components/TopHeader';
 import { UserCatalogView } from './components/UserCatalogView';
 import { UserFinesView } from './components/UserFinesView';
+import { UserHistoryView } from './components/UserHistoryView';
 import { UserLoansView } from './components/UserLoansView';
 import {
   UserProfileView,
@@ -28,6 +31,8 @@ import {
   INITIAL_LIBRARY_POLICY,
   INITIAL_LOANS,
   INITIAL_MEMBERS,
+  INITIAL_PROGRESS_MAP,
+  INITIAL_READING_HISTORY,
   INITIAL_USER_NOTIFICATIONS,
   INITIAL_USER_PROFILE,
 } from './data/seedState';
@@ -35,6 +40,7 @@ import {
   AdminNavTab,
   AdminProfile,
   AppRole,
+  AuthSession,
   Book,
   BookCategory,
   FineRecord,
@@ -42,6 +48,7 @@ import {
   LoanRecord,
   MemberRecord,
   ReaderSettings,
+  ReadingHistoryLog,
   ReadingProgress,
   SortOption,
   UserNavTab,
@@ -51,17 +58,19 @@ import {
 import { addDaysIso, getDaysDifference, getTodayIso } from './utils/formatters';
 
 const STORAGE_KEYS = {
-  books: 'pn_books_v2',
-  loans: 'pn_loans_v2',
-  fines: 'pn_fines_v2',
-  members: 'pn_members_v2',
-  userProfile: 'pn_user_profile_v2',
-  adminProfile: 'pn_admin_profile_v2',
-  userNotif: 'pn_user_notif_v2',
-  policy: 'pn_policy_v2',
-  bookmarks: 'pn_bookmarks_v2',
-  progress: 'pn_progress_v2',
-  readerSettings: 'pn_reader_settings_v2',
+  session: 'pn_auth_session_v3',
+  books: 'pn_books_v3',
+  loans: 'pn_loans_v3',
+  fines: 'pn_fines_v3',
+  members: 'pn_members_v3',
+  userProfile: 'pn_user_profile_v3',
+  adminProfile: 'pn_admin_profile_v3',
+  userNotif: 'pn_user_notif_v3',
+  policy: 'pn_policy_v3',
+  bookmarks: 'pn_bookmarks_v3',
+  progress: 'pn_progress_v3',
+  history: 'pn_history_v3',
+  readerSettings: 'pn_reader_settings_v3',
 };
 
 const DEFAULT_READER_SETTINGS: ReaderSettings = {
@@ -81,7 +90,9 @@ function readStorage<T>(key: string, fallback: T): T {
 }
 
 export default function App() {
-  const [role, setRole] = useState<AppRole>('user');
+  const [authSession, setAuthSession] = useState<AuthSession | null>(() =>
+    readStorage<AuthSession | null>(STORAGE_KEYS.session, null)
+  );
   const [userTab, setUserTab] = useState<UserNavTab>('katalog');
   const [adminTab, setAdminTab] = useState<AdminNavTab>('ringkasan');
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
@@ -119,11 +130,26 @@ export default function App() {
       )
   );
   const [bookmarkedIds, setBookmarkedIds] = useState<string[]>(() =>
-    readStorage<string[]>(STORAGE_KEYS.bookmarks, ['catatan-kebun-sunyi'])
+    readStorage<string[]>(STORAGE_KEYS.bookmarks, [
+      'catatan-kebun-sunyi',
+      'surat-musim-hujan',
+    ])
   );
   const [progressMap, setProgressMap] = useState<
     Record<string, ReadingProgress>
-  >(() => readStorage<Record<string, ReadingProgress>>(STORAGE_KEYS.progress, {}));
+  >(() =>
+    readStorage<Record<string, ReadingProgress>>(
+      STORAGE_KEYS.progress,
+      INITIAL_PROGRESS_MAP
+    )
+  );
+  const [readingHistory, setReadingHistory] = useState<ReadingHistoryLog[]>(
+    () =>
+      readStorage<ReadingHistoryLog[]>(
+        STORAGE_KEYS.history,
+        INITIAL_READING_HISTORY
+      )
+  );
   const [readerSettings, setReaderSettings] = useState<ReaderSettings>(() =>
     readStorage<ReaderSettings>(
       STORAGE_KEYS.readerSettings,
@@ -131,7 +157,7 @@ export default function App() {
     )
   );
 
-  // Filters & Modals
+  // Catalog Filters & Modals
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] =
     useState<BookCategory>('Semua');
@@ -160,6 +186,10 @@ export default function App() {
   // Persist states
   useEffect(() => {
     try {
+      window.localStorage.setItem(
+        STORAGE_KEYS.session,
+        JSON.stringify(authSession)
+      );
       window.localStorage.setItem(STORAGE_KEYS.books, JSON.stringify(books));
       window.localStorage.setItem(STORAGE_KEYS.loans, JSON.stringify(loans));
       window.localStorage.setItem(STORAGE_KEYS.fines, JSON.stringify(fines));
@@ -189,6 +219,10 @@ export default function App() {
         JSON.stringify(progressMap)
       );
       window.localStorage.setItem(
+        STORAGE_KEYS.history,
+        JSON.stringify(readingHistory)
+      );
+      window.localStorage.setItem(
         STORAGE_KEYS.readerSettings,
         JSON.stringify(readerSettings)
       );
@@ -196,6 +230,7 @@ export default function App() {
       // Ignore storage quota errors
     }
   }, [
+    authSession,
     books,
     loans,
     fines,
@@ -206,6 +241,7 @@ export default function App() {
     libraryPolicy,
     bookmarkedIds,
     progressMap,
+    readingHistory,
     readerSettings,
   ]);
 
@@ -261,7 +297,61 @@ export default function App() {
     });
   }, [books, searchQuery, selectedCategory, sortBy]);
 
-  // Handlers
+  // Auth Handlers
+  const handleLoginSuccess = (role: AppRole, username: string) => {
+    setAuthSession({
+      role,
+      username,
+      loggedInAt: new Date().toISOString(),
+    });
+    if (role === 'admin') {
+      setAdminTab('ringkasan');
+      showToast(`Selamat bertugas, ${adminProfile.name}.`);
+    } else {
+      setUserTab('katalog');
+      showToast(`Selamat datang kembali, ${userProfile.name}.`);
+    }
+  };
+
+  const handleLogout = () => {
+    setReaderState(null);
+    setDetailBook(null);
+    setBorrowBook(null);
+    setAdminAddBookOpen(false);
+    setMobileSidebarOpen(false);
+    setAuthSession(null);
+  };
+
+  // Reading & History Helpers
+  const appendReadingLog = (book: Book, chapterIndex: number) => {
+    const chapter = book.chapters[chapterIndex] ?? book.chapters[0];
+    if (!chapter) return;
+    const nowIso = new Date().toISOString();
+
+    setReadingHistory((prev) => {
+      const latest = prev[0];
+      if (
+        latest &&
+        latest.bookId === book.id &&
+        latest.chapterNumber === chapter.number
+      ) {
+        return [
+          { ...latest, readAt: nowIso },
+          ...prev.slice(1),
+        ];
+      }
+      const nextLog: ReadingHistoryLog = {
+        id: `rh-${Date.now()}`,
+        bookId: book.id,
+        chapterNumber: chapter.number,
+        chapterTitle: chapter.title,
+        readAt: nowIso,
+        durationMinutes: chapter.readingTimeMinutes,
+      };
+      return [nextLog, ...prev].slice(0, 30);
+    });
+  };
+
   const toggleBookmark = (bookId: string) => {
     setBookmarkedIds((prev) =>
       prev.includes(bookId)
@@ -289,6 +379,7 @@ export default function App() {
           completedChapters: prev[book.id]?.completedChapters ?? [],
         },
       }));
+      appendReadingLog(book, targetIndex);
     }
   };
 
@@ -306,6 +397,7 @@ export default function App() {
           completedChapters: prev[book.id]?.completedChapters ?? [],
         },
       }));
+      appendReadingLog(book, nextIndex);
     }
   };
 
@@ -333,6 +425,7 @@ export default function App() {
     });
   };
 
+  // Loan & Fine Handlers
   const handleConfirmBorrow = (book: Book, durationDays: number, notes: string) => {
     const activeCount = userLoans.filter(
       (l) => l.status !== 'dikembalikan'
@@ -387,6 +480,48 @@ export default function App() {
         ? `Berhasil meminjam "${book.title}" hingga ${dueDate}.`
         : `Permohonan pinjam "${book.title}" dikirim ke Admin.`
     );
+  };
+
+  const handleCreateManualLoanAdmin = (
+    memberId: string,
+    bookId: string,
+    durationDays: number,
+    notes: string
+  ) => {
+    const member = members.find((m) => m.id === memberId);
+    const book = books.find((b) => b.id === bookId);
+    if (!member || !book || book.availableStock <= 0) return;
+
+    const today = getTodayIso();
+    const dueDate = addDaysIso(today, durationDays);
+    const newLoan: LoanRecord = {
+      id: `LN-2026-${Math.floor(200 + Math.random() * 799)}`,
+      bookId: book.id,
+      memberId: member.id,
+      memberName: member.name,
+      borrowDate: today,
+      dueDate,
+      durationDays,
+      status: 'dipinjam',
+      notes: notes || 'Dicatat oleh Pustakawan',
+    };
+
+    setLoans((prev) => [newLoan, ...prev]);
+    setBooks((prev) =>
+      prev.map((b) =>
+        b.id === book.id
+          ? { ...b, availableStock: Math.max(0, b.availableStock - 1) }
+          : b
+      )
+    );
+    setMembers((prev) =>
+      prev.map((m) =>
+        m.id === member.id
+          ? { ...m, activeLoansCount: m.activeLoansCount + 1 }
+          : m
+      )
+    );
+    showToast(`Peminjaman "${book.title}" untuk ${member.name} berhasil dicatat.`);
   };
 
   const handleExtendLoan = (loanId: string) => {
@@ -519,8 +654,25 @@ export default function App() {
     showToast('Tagihan denda dibebaskan.');
   };
 
+  const handleAddMemberAdmin = (name: string, email: string) => {
+    const nextNumber = 170 + members.length;
+    const newMember: MemberRecord = {
+      id: `usr-${Date.now()}`,
+      memberCode: `PN-MBR-${nextNumber}`,
+      name,
+      email,
+      joinedAt: getTodayIso(),
+      status: 'aktif',
+      activeLoansCount: 0,
+    };
+    setMembers((prev) => [newMember, ...prev]);
+    showToast(`Anggota baru "${name}" berhasil didaftarkan.`);
+  };
+
   const handleResetAllData = () => {
-    Object.values(STORAGE_KEYS).forEach((k) => window.localStorage.removeItem(k));
+    Object.values(STORAGE_KEYS)
+      .filter((k) => k !== STORAGE_KEYS.session)
+      .forEach((k) => window.localStorage.removeItem(k));
     setBooks(BOOKS_CATALOG);
     setLoans(INITIAL_LOANS);
     setFines(INITIAL_FINES);
@@ -529,14 +681,16 @@ export default function App() {
     setAdminProfile(INITIAL_ADMIN_PROFILE);
     setUserNotifications(INITIAL_USER_NOTIFICATIONS);
     setLibraryPolicy(INITIAL_LIBRARY_POLICY);
-    setBookmarkedIds(['catatan-kebun-sunyi']);
-    setProgressMap({});
+    setBookmarkedIds(['catatan-kebun-sunyi', 'surat-musim-hujan']);
+    setProgressMap(INITIAL_PROGRESS_MAP);
+    setReadingHistory(INITIAL_READING_HISTORY);
     setReaderSettings(DEFAULT_READER_SETTINGS);
-    showToast('Seluruh data lokal dikembalikan ke kondisi awal.');
+    showToast('Seluruh data perpustakaan dikembalikan ke kondisi awal.');
   };
 
   const handleTopPrimaryAction = () => {
-    if (role === 'user') {
+    if (!authSession) return;
+    if (authSession.role === 'user') {
       if (activeRecentBook && mostRecentProgress) {
         openBookInReader(activeRecentBook, mostRecentProgress.chapterIndex);
       } else if (books[0]) {
@@ -548,6 +702,15 @@ export default function App() {
     }
   };
 
+  if (!authSession) {
+    return (
+      <>
+        <LoginView onLoginSuccess={handleLoginSuccess} />
+      </>
+    );
+  }
+
+  const role = authSession.role;
   const activeBorrowedBookIds = userLoans
     .filter((l) => l.status !== 'dikembalikan')
     .map((l) => l.bookId);
@@ -567,6 +730,7 @@ export default function App() {
           userFines.filter((f) => f.status === 'belum_lunas').length
         }
         savedBooksCount={bookmarkedIds.length}
+        historyCount={readingHistory.length}
         pendingAdminLoansCount={
           loans.filter(
             (l) => l.status === 'menunggu' || l.status === 'terlambat'
@@ -577,9 +741,9 @@ export default function App() {
         }
         mobileOpen={mobileSidebarOpen}
         onCloseMobile={() => setMobileSidebarOpen(false)}
-        onChangeRole={setRole}
         onSelectUserTab={setUserTab}
         onSelectAdminTab={setAdminTab}
+        onLogout={handleLogout}
       />
 
       <div className="flex-1 min-w-0 flex flex-col">
@@ -590,6 +754,7 @@ export default function App() {
           hasActiveReading={Boolean(activeRecentBook)}
           onOpenMobileMenu={() => setMobileSidebarOpen(true)}
           onPrimaryAction={handleTopPrimaryAction}
+          onLogout={handleLogout}
         />
 
         <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8">
@@ -651,6 +816,20 @@ export default function App() {
                 />
               )}
 
+              {userTab === 'historis' && (
+                <UserHistoryView
+                  books={books}
+                  progressMap={progressMap}
+                  historyLogs={readingHistory}
+                  onReadBook={openBookInReader}
+                  onClearHistory={() => {
+                    setReadingHistory([]);
+                    showToast('Log historis sesi membaca telah dibersihkan.');
+                  }}
+                  onBrowseCatalog={() => setUserTab('katalog')}
+                />
+              )}
+
               {userTab === 'profil' && (
                 <UserProfileView
                   profile={userProfile}
@@ -687,7 +866,12 @@ export default function App() {
                   books={books}
                   loans={loans}
                   fines={fines}
+                  membersCount={members.length}
                   onNavigateTab={setAdminTab}
+                  onQuickAddBook={() => {
+                    setAdminTab('buku');
+                    setAdminAddBookOpen(true);
+                  }}
                   onApproveLoan={handleApproveLoan}
                   onReturnLoan={handleReturnLoan}
                 />
@@ -720,6 +904,9 @@ export default function App() {
                 <AdminLoansView
                   loans={loans}
                   books={books}
+                  members={members}
+                  maxLoanDays={libraryPolicy.maxLoanDays}
+                  onCreateManualLoan={handleCreateManualLoanAdmin}
                   onApproveLoan={handleApproveLoan}
                   onReturnLoan={handleReturnLoan}
                   onExtendLoan={handleExtendLoan}
@@ -739,6 +926,7 @@ export default function App() {
               {adminTab === 'anggota' && (
                 <AdminMembersView
                   members={members}
+                  onAddMember={handleAddMemberAdmin}
                   onToggleMemberStatus={(memberId) => {
                     setMembers((prev) =>
                       prev.map((m) => {
@@ -759,15 +947,27 @@ export default function App() {
                 />
               )}
 
+              {adminTab === 'profil' && (
+                <AdminProfileView
+                  profile={adminProfile}
+                  totalBooksCount={books.length}
+                  totalLoansHandled={loans.length}
+                  totalMembersCount={members.length}
+                  onSaveProfile={(next) => {
+                    setAdminProfile(next);
+                    showToast('Profil admin berhasil diperbarui.');
+                  }}
+                />
+              )}
+
               {adminTab === 'pengaturan' && (
                 <AdminSettingsView
                   policy={libraryPolicy}
-                  adminProfile={adminProfile}
                   onSavePolicy={(next) => {
                     setLibraryPolicy(next);
                     showToast('Kebijakan perpustakaan disimpan.');
                   }}
-                  onSaveAdminProfile={setAdminProfile}
+                  onResetAllData={handleResetAllData}
                 />
               )}
             </>

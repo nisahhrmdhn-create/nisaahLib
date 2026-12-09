@@ -14,11 +14,18 @@ export type ReaderFontFamily = 'serif' | 'sans';
 
 export type AppRole = 'user' | 'admin';
 
+export interface AuthSession {
+  role: AppRole;
+  username: string;
+  loggedInAt: string;
+}
+
 export type UserNavTab =
   | 'katalog'
   | 'peminjaman'
   | 'denda'
   | 'rak'
+  | 'historis'
   | 'profil'
   | 'pengaturan';
 
@@ -28,6 +35,7 @@ export type AdminNavTab =
   | 'peminjaman'
   | 'denda'
   | 'anggota'
+  | 'profil'
   | 'pengaturan';
 
 export interface Chapter {
@@ -71,6 +79,15 @@ export interface ReadingProgress {
   completedChapters: string[];
 }
 
+export interface ReadingHistoryLog {
+  id: string;
+  bookId: string;
+  chapterTitle: string;
+  chapterNumber: string;
+  readAt: string;
+  durationMinutes: number;
+}
+
 export interface ReaderSettings {
   theme: ReaderTheme;
   fontSize: ReaderFontSize;
@@ -112,6 +129,7 @@ export interface FineRecord {
 export interface UserProfile {
   id: string;
   memberCode: string;
+  username: string;
   name: string;
   email: string;
   phone: string;
@@ -122,10 +140,16 @@ export interface UserProfile {
 }
 
 export interface AdminProfile {
+  staffCode: string;
+  username: string;
   name: string;
   email: string;
+  phone: string;
   roleTitle: string;
   department: string;
+  shiftSchedule: string;
+  joinedAt: string;
+  bio: string;
 }
 
 export interface MemberRecord {

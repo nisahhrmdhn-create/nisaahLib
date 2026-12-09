@@ -24,7 +24,20 @@ export function addDaysIso(baseIso: string, days: number): string {
 }
 
 export function getTodayIso(): string {
-  return '2026-11-28';
+  return '2026-12-09';
+}
+
+export function formatDateTimeId(dateStr: string): string {
+  if (!dateStr) return '-';
+  const parsed = new Date(dateStr);
+  if (Number.isNaN(parsed.getTime())) return dateStr;
+  return new Intl.DateTimeFormat('id-ID', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  }).format(parsed);
 }
 
 export function getDaysDifference(fromIso: string, toIso: string): number {

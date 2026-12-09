@@ -3,11 +3,14 @@ import {
   Bookmark,
   BookOpen,
   CalendarClock,
+  History,
   LayoutDashboard,
+  LogOut,
   Receipt,
   Settings,
   ShieldCheck,
   User,
+  UserCircle,
   Users,
   X,
 } from 'lucide-react';
@@ -28,13 +31,14 @@ interface SidebarProps {
   activeUserLoansCount: number;
   unpaidUserFinesCount: number;
   savedBooksCount: number;
+  historyCount: number;
   pendingAdminLoansCount: number;
   unpaidAdminFinesCount: number;
   mobileOpen: boolean;
   onCloseMobile: () => void;
-  onChangeRole: (role: AppRole) => void;
   onSelectUserTab: (tab: UserNavTab) => void;
   onSelectAdminTab: (tab: AdminNavTab) => void;
+  onLogout: () => void;
 }
 
 export function Sidebar({
@@ -46,13 +50,14 @@ export function Sidebar({
   activeUserLoansCount,
   unpaidUserFinesCount,
   savedBooksCount,
+  historyCount,
   pendingAdminLoansCount,
   unpaidAdminFinesCount,
   mobileOpen,
   onCloseMobile,
-  onChangeRole,
   onSelectUserTab,
   onSelectAdminTab,
+  onLogout,
 }: SidebarProps) {
   const userItems: {
     id: UserNavTab;
@@ -60,7 +65,7 @@ export function Sidebar({
     icon: typeof BookOpen;
     count?: number;
   }[] = [
-    { id: 'katalog', label: 'Katalog Buku', icon: BookOpen },
+    { id: 'katalog', label: 'Koleksi Buku', icon: BookOpen },
     {
       id: 'peminjaman',
       label: 'Peminjaman Saya',
@@ -75,11 +80,17 @@ export function Sidebar({
     },
     {
       id: 'rak',
-      label: 'Rak Tersimpan',
+      label: 'Buku Tersimpan',
       icon: Bookmark,
       count: savedBooksCount || undefined,
     },
-    { id: 'profil', label: 'Profil Anggota', icon: User },
+    {
+      id: 'historis',
+      label: 'Historis Baca',
+      icon: History,
+      count: historyCount || undefined,
+    },
+    { id: 'profil', label: 'Profil Pengguna', icon: User },
     { id: 'pengaturan', label: 'Pengaturan', icon: Settings },
   ];
 
@@ -90,7 +101,7 @@ export function Sidebar({
     count?: number;
   }[] = [
     { id: 'ringkasan', label: 'Ringkasan Admin', icon: LayoutDashboard },
-    { id: 'buku', label: 'Kelola Buku', icon: BookCopy },
+    { id: 'buku', label: 'Kelola & Tambah Buku', icon: BookCopy },
     {
       id: 'peminjaman',
       label: 'Kelola Peminjaman',
@@ -104,18 +115,19 @@ export function Sidebar({
       count: unpaidAdminFinesCount || undefined,
     },
     { id: 'anggota', label: 'Data Anggota', icon: Users },
+    { id: 'profil', label: 'Profil Admin', icon: UserCircle },
     { id: 'pengaturan', label: 'Pengaturan Sistem', icon: Settings },
   ];
 
   const content = (
-    <div className="flex flex-col h-full bg-[#FAF2F4] border-r border-[#EEDCE2] w-[264px]">
+    <div className="flex flex-col h-full bg-[#FAF2F4] border-r border-[#EEDCE2] w-[268px]">
       {/* Brand Wordmark */}
       <div className="h-16 px-5 border-b border-[#EEDCE2] flex items-center justify-between shrink-0">
         <button
           type="button"
           onClick={() => {
-            onChangeRole('user');
-            onSelectUserTab('katalog');
+            if (role === 'user') onSelectUserTab('katalog');
+            else onSelectAdminTab('ringkasan');
             onCloseMobile();
           }}
           className="font-serif text-2xl font-semibold tracking-tight text-[#2D2226] whitespace-nowrap shrink-0 cursor-pointer text-left"
@@ -133,51 +145,22 @@ export function Sidebar({
         </button>
       </div>
 
-      {/* Role Switcher */}
+      {/* Portal Identity Header (Separated by Login) */}
       <div className="px-4 pt-5 pb-3">
-        <p className="text-[11px] font-medium tracking-wider uppercase text-[#8C767F] px-1 mb-2">
-          Mode Akses
-        </p>
-        <div
-          role="tablist"
-          aria-label="Pilih mode akses"
-          className="grid grid-cols-2 gap-1 p-1 bg-[#F1DFE5] rounded-xl"
-        >
-          <button
-            type="button"
-            role="tab"
-            aria-selected={role === 'user'}
-            onClick={() => {
-              onChangeRole('user');
-              onCloseMobile();
-            }}
-            className={`inline-flex items-center justify-center gap-1.5 py-2 px-2.5 text-xs font-semibold rounded-lg transition-colors cursor-pointer whitespace-nowrap ${
-              role === 'user'
-                ? 'bg-[#FFFFFF] text-[#2D2226] shadow-xs'
-                : 'text-[#6E5A62] hover:text-[#2D2226]'
-            }`}
-          >
-            <User className="w-3.5 h-3.5" />
-            <span>Pengguna</span>
-          </button>
-
-          <button
-            type="button"
-            role="tab"
-            aria-selected={role === 'admin'}
-            onClick={() => {
-              onChangeRole('admin');
-              onCloseMobile();
-            }}
-            className={`inline-flex items-center justify-center gap-1.5 py-2 px-2.5 text-xs font-semibold rounded-lg transition-colors cursor-pointer whitespace-nowrap ${
-              role === 'admin'
-                ? 'bg-[#FFFFFF] text-[#2D2226] shadow-xs'
-                : 'text-[#6E5A62] hover:text-[#2D2226]'
-            }`}
-          >
-            <ShieldCheck className="w-3.5 h-3.5" />
-            <span>Admin</span>
-          </button>
+        <div className="flex items-center gap-2.5 px-3 py-2.5 rounded-xl bg-[#F3E2E8] border border-[#E7C9D3]">
+          {role === 'admin' ? (
+            <ShieldCheck className="w-4 h-4 text-[#7D3148] shrink-0" />
+          ) : (
+            <User className="w-4 h-4 text-[#B5536E] shrink-0" />
+          )}
+          <div className="min-w-0">
+            <p className="text-[11px] font-semibold tracking-wider uppercase text-[#783447] leading-tight">
+              {role === 'admin' ? 'Panel Admin' : 'Portal Pemustaka'}
+            </p>
+            <p className="text-[11px] text-[#6E5A62] truncate">
+              {role === 'admin' ? 'Sesi Pustakawan Aktif' : 'Sesi Pengguna Aktif'}
+            </p>
+          </div>
         </div>
       </div>
 
@@ -233,7 +216,7 @@ export function Sidebar({
                   }}
                   className={`w-full flex items-center justify-between gap-3 px-3.5 py-2.5 text-sm font-medium rounded-xl transition-colors cursor-pointer ${
                     active
-                      ? 'bg-[#B5536E] text-[#FFFFFF]'
+                      ? 'bg-[#7D3148] text-[#FFFFFF]'
                       : 'text-[#5A474E] hover:bg-[#F3E2E8] hover:text-[#2D2226]'
                   }`}
                 >
@@ -255,21 +238,27 @@ export function Sidebar({
             })}
       </nav>
 
-      {/* Account Footer */}
-      <div className="p-4 border-t border-[#EEDCE2] shrink-0">
+      {/* Account Footer + Logout */}
+      <div className="p-4 border-t border-[#EEDCE2] shrink-0 space-y-2.5">
         <button
           type="button"
           onClick={() => {
             if (role === 'user') {
               onSelectUserTab('profil');
             } else {
-              onSelectAdminTab('pengaturan');
+              onSelectAdminTab('profil');
             }
             onCloseMobile();
           }}
           className="w-full flex items-center gap-3 p-2.5 rounded-xl bg-[#FFFFFF] border border-[#EEDCE2] hover:border-[#DFC2CC] transition-colors text-left cursor-pointer"
         >
-          <div className="w-9 h-9 rounded-lg bg-[#F5DCE4] text-[#7D3148] font-serif font-semibold text-base flex items-center justify-center shrink-0">
+          <div
+            className={`w-9 h-9 rounded-lg font-serif font-semibold text-base flex items-center justify-center shrink-0 ${
+              role === 'admin'
+                ? 'bg-[#7D3148] text-[#FFFFFF]'
+                : 'bg-[#F5DCE4] text-[#7D3148]'
+            }`}
+          >
             {(role === 'user' ? userProfile.name : adminProfile.name)
               .charAt(0)
               .toUpperCase()}
@@ -283,18 +272,28 @@ export function Sidebar({
             </p>
           </div>
         </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            onCloseMobile();
+            onLogout();
+          }}
+          className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 text-xs font-semibold text-[#783447] bg-[#FFFFFF] hover:bg-[#FDE8EA] border border-[#EEDCE2] rounded-xl transition-colors cursor-pointer"
+        >
+          <LogOut className="w-3.5 h-3.5" />
+          <span>Keluar Akun</span>
+        </button>
       </div>
     </div>
   );
 
   return (
     <>
-      {/* Desktop Static Sidebar */}
       <aside className="hidden lg:block shrink-0 h-screen sticky top-0">
         {content}
       </aside>
 
-      {/* Mobile Slide-Over Sidebar */}
       {mobileOpen && (
         <div
           className="fixed inset-0 z-50 lg:hidden flex bg-[#2D2226]/40 backdrop-blur-xs"

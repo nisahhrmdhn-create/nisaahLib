@@ -1,35 +1,30 @@
 import { useState } from 'react';
-import { Check, Save } from 'lucide-react';
-import { AdminProfile, LibraryPolicySettings } from '../types/library';
+import { Check, RotateCcw, Save } from 'lucide-react';
+import { LibraryPolicySettings } from '../types/library';
 
 interface AdminSettingsViewProps {
   policy: LibraryPolicySettings;
-  adminProfile: AdminProfile;
   onSavePolicy: (next: LibraryPolicySettings) => void;
-  onSaveAdminProfile: (next: AdminProfile) => void;
+  onResetAllData: () => void;
 }
 
 export function AdminSettingsView({
   policy,
-  adminProfile,
   onSavePolicy,
-  onSaveAdminProfile,
+  onResetAllData,
 }: AdminSettingsViewProps) {
   const [policyForm, setPolicyForm] = useState<LibraryPolicySettings>(policy);
-  const [profileForm, setProfileForm] = useState<AdminProfile>(adminProfile);
   const [savedFlag, setSavedFlag] = useState(false);
 
   const handleSaveAll = (e: React.FormEvent) => {
     e.preventDefault();
     onSavePolicy(policyForm);
-    onSaveAdminProfile(profileForm);
     setSavedFlag(true);
     setTimeout(() => setSavedFlag(false), 2500);
   };
 
   return (
     <form onSubmit={handleSaveAll} className="max-w-4xl space-y-6">
-      {/* Library Circulation & Fine Policy */}
       <section className="bg-[#FFFFFF] border border-[#EEDCE2] rounded-2xl p-6 sm:p-8 space-y-5">
         <div className="flex items-center justify-between border-b border-[#F2E3E8] pb-4">
           <div>
@@ -133,56 +128,27 @@ export function AdminSettingsView({
         </label>
       </section>
 
-      {/* Admin Profile */}
       <section className="bg-[#FFFFFF] border border-[#EEDCE2] rounded-2xl p-6 sm:p-8 space-y-5">
         <div className="border-b border-[#F2E3E8] pb-4">
           <h2 className="font-serif text-2xl font-semibold text-[#2D2226]">
-            Profil Pengelola & Identitas Perpustakaan
+            Identitas Layanan Perpustakaan
           </h2>
           <p className="text-xs text-[#6E5A62] mt-0.5">
-            Informasi akun admin dan kontak resmi layanan perpustakaan.
+            Atur nama perpustakaan dan alamat email resmi dukungan anggota.
           </p>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
             <label className="block text-xs font-medium text-[#6E5A62] mb-1.5">
-              Nama Admin
+              Nama Perpustakaan
             </label>
             <input
               type="text"
               required
-              value={profileForm.name}
+              value={policyForm.libraryName}
               onChange={(e) =>
-                setProfileForm({ ...profileForm, name: e.target.value })
-              }
-              className="w-full px-3.5 py-2.5 text-sm bg-[#FDF9FA] border border-[#EEDCE2] rounded-xl focus:outline-none focus:border-[#B5536E]"
-            />
-          </div>
-
-          <div>
-            <label className="block text-xs font-medium text-[#6E5A62] mb-1.5">
-              Jabatan
-            </label>
-            <input
-              type="text"
-              value={profileForm.roleTitle}
-              onChange={(e) =>
-                setProfileForm({ ...profileForm, roleTitle: e.target.value })
-              }
-              className="w-full px-3.5 py-2.5 text-sm bg-[#FDF9FA] border border-[#EEDCE2] rounded-xl focus:outline-none focus:border-[#B5536E]"
-            />
-          </div>
-
-          <div>
-            <label className="block text-xs font-medium text-[#6E5A62] mb-1.5">
-              Email Pengelola
-            </label>
-            <input
-              type="email"
-              value={profileForm.email}
-              onChange={(e) =>
-                setProfileForm({ ...profileForm, email: e.target.value })
+                setPolicyForm({ ...policyForm, libraryName: e.target.value })
               }
               className="w-full px-3.5 py-2.5 text-sm bg-[#FDF9FA] border border-[#EEDCE2] rounded-xl focus:outline-none focus:border-[#B5536E]"
             />
@@ -206,12 +172,31 @@ export function AdminSettingsView({
         <div className="flex justify-end pt-2">
           <button
             type="submit"
-            className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-medium text-[#FFFFFF] bg-[#B5536E] hover:bg-[#9E435C] rounded-xl transition-colors cursor-pointer"
+            className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-medium text-[#FFFFFF] bg-[#7D3148] hover:bg-[#66263A] rounded-xl transition-colors cursor-pointer"
           >
             <Save className="w-4 h-4" />
             <span>Simpan Pengaturan</span>
           </button>
         </div>
+      </section>
+
+      <section className="bg-[#FFFFFF] border border-[#EEDCE2] rounded-2xl p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h3 className="text-sm font-semibold text-[#2D2226]">
+            Reset Seluruh Data Sistem
+          </h3>
+          <p className="text-xs text-[#6E5A62] mt-0.5">
+            Mengembalikan katalog, transaksi peminjaman, denda, dan daftar anggota ke data awal.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={onResetAllData}
+          className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-semibold text-[#A62639] bg-[#FDE8EA] hover:bg-[#FAD6DA] rounded-xl cursor-pointer shrink-0"
+        >
+          <RotateCcw className="w-3.5 h-3.5" />
+          <span>Reset Data Sistem</span>
+        </button>
       </section>
     </form>
   );

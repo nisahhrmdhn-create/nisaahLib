@@ -145,6 +145,8 @@ export interface RegisteredAccount {
   name: string;
 }
 
+export type MemberStatus = 'menunggu_konfirmasi' | 'aktif' | 'ditangguhkan';
+
 export interface UserProfile {
   id: string;
   memberCode: string;
@@ -155,7 +157,7 @@ export interface UserProfile {
   address: string;
   joinedAt: string;
   bio: string;
-  status: 'aktif' | 'ditangguhkan';
+  status: MemberStatus;
   avatarUrl?: string;
 }
 
@@ -176,10 +178,11 @@ export interface AdminProfile {
 export interface MemberRecord {
   id: string;
   memberCode: string;
+  username?: string;
   name: string;
   email: string;
   joinedAt: string;
-  status: 'aktif' | 'ditangguhkan';
+  status: MemberStatus;
   activeLoansCount: number;
 }
 

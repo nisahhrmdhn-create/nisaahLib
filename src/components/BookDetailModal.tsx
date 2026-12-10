@@ -1,11 +1,12 @@
 import { useEffect } from 'react';
 import { Bookmark, BookMarked, BookOpen, X } from 'lucide-react';
-import { AppLanguage, Book, ReadingProgress } from '../types/library';
+import { AppLanguage, Book, MemberStatus, ReadingProgress } from '../types/library';
 import { getCategoryLabel } from '../utils/i18n';
 import { BookCover } from './BookCover';
 
 interface BookDetailModalProps {
   language?: AppLanguage;
+  accountStatus?: MemberStatus;
   book: Book | null;
   isBookmarked: boolean;
   isBorrowedByUser: boolean;
@@ -18,6 +19,7 @@ interface BookDetailModalProps {
 
 export function BookDetailModal({
   language = 'id',
+  accountStatus = 'aktif',
   book,
   isBookmarked,
   isBorrowedByUser,
@@ -28,6 +30,7 @@ export function BookDetailModal({
   onReadChapter,
 }: BookDetailModalProps) {
   const isEn = language === 'en';
+  const canBorrow = accountStatus === 'aktif';
 
   useEffect(() => {
     if (!book) return;
@@ -97,7 +100,7 @@ export function BookDetailModal({
 
                 <button
                   type="button"
-                  disabled={book.availableStock <= 0 || isBorrowedByUser}
+                  disabled={book.availableStock <= 0 || isBorrowedByUser || !canBorrow}
                   onClick={() => {
                     onClose();
                     onBorrowBook(book);
@@ -105,7 +108,7 @@ export function BookDetailModal({
                   className={`w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-medium rounded-xl border transition-colors ${
                     isBorrowedByUser
                       ? 'bg-[#E6F4EC] border-[#C5E4D2] text-[#1E6B45] cursor-default'
-                      : book.availableStock <= 0
+                      : book.availableStock <= 0 || !canBorrow
                         ? 'bg-[#FAF2F4] border-[#EEDCE2] text-[#8C767F] cursor-not-allowed'
                         : 'bg-[#FAF2F4] border-[#E5C9D3] text-[#783447] hover:bg-[#F4E1E7] cursor-pointer'
                   }`}
@@ -116,13 +119,21 @@ export function BookDetailModal({
                       ? isEn
                         ? 'Currently Borrowed'
                         : 'Sedang Anda Pinjam'
-                      : book.availableStock <= 0
-                        ? isEn
-                          ? 'Out of Stock'
-                          : 'Stok Eksemplar Habis'
-                        : isEn
-                          ? `Borrow Book (${book.availableStock}/${book.stock})`
-                          : `Pinjam Buku (${book.availableStock}/${book.stock})`}
+                      : !canBorrow
+                        ? accountStatus === 'menunggu_konfirmasi'
+                          ? isEn
+                            ? 'Pending Admin Activation'
+                            : 'Menunggu Aktivasi Admin'
+                          : isEn
+                            ? 'Account Suspended'
+                            : 'Akun Ditangguhkan'
+                        : book.availableStock <= 0
+                          ? isEn
+                            ? 'Out of Stock'
+                            : 'Stok Eksemplar Habis'
+                          : isEn
+                            ? `Borrow Book (${book.availableStock}/${book.stock})`
+                            : `Pinjam Buku (${book.availableStock}/${book.stock})`}
                   </span>
                 </button>
 

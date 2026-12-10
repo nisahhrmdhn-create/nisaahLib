@@ -441,9 +441,14 @@ export function LoginView({
               />
             </div>
 
+            <p className="text-[11px] leading-relaxed text-[#6E5A62] bg-[#FAF4F6] border border-[#EEDCE2] rounded-xl px-3.5 py-2.5 text-center">
+              Pendaftaran langsung tercatat di daftar konfirmasi admin. Fitur
+              peminjaman buku aktif setelah akun diaktifkan oleh pustakawan.
+            </p>
+
             <button
               type="submit"
-              className="w-full inline-flex items-center justify-center gap-2 py-3.5 px-5 mt-2 text-sm font-semibold text-[#FFFFFF] bg-[#B5536E] hover:bg-[#9E435C] rounded-full shadow-sm transition-colors cursor-pointer"
+              className="w-full inline-flex items-center justify-center gap-2 py-3.5 px-5 mt-1 text-sm font-semibold text-[#FFFFFF] bg-[#B5536E] hover:bg-[#9E435C] rounded-full shadow-sm transition-colors cursor-pointer"
             >
               <span>Daftar Sekarang</span>
               <ArrowRight className="w-4 h-4" />

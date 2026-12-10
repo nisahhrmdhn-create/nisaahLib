@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Plus, Search, X } from 'lucide-react';
+import { CheckCircle2, Clock, Plus, Search, UserCheck, X } from 'lucide-react';
 import {
   AppLanguage,
   Book,
@@ -8,6 +8,7 @@ import {
   LoanRecord,
   LoanStatus,
   MemberRecord,
+  MemberStatus,
 } from '../types/library';
 import { formatDateId, formatRupiah } from '../utils/formatters';
 
@@ -567,20 +568,56 @@ export function AdminFinesView({
 interface AdminMembersViewProps {
   language?: AppLanguage;
   members: MemberRecord[];
-  onToggleMemberStatus: (memberId: string) => void;
+  onActivateMember: (memberId: string) => void;
+  onSuspendMember: (memberId: string) => void;
   onAddMember: (name: string, email: string) => void;
 }
 
 export function AdminMembersView({
   language = 'id',
   members,
-  onToggleMemberStatus,
+  onActivateMember,
+  onSuspendMember,
   onAddMember,
 }: AdminMembersViewProps) {
   const isEn = language === 'en';
   const [addModalOpen, setAddModalOpen] = useState(false);
+  const [statusFilter, setStatusFilter] = useState<'semua' | MemberStatus>(
+    'semua'
+  );
+  const [searchQuery, setSearchQuery] = useState('');
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
+
+  const pendingMembers = members.filter(
+    (m) => m.status === 'menunggu_konfirmasi'
+  );
+
+  const filteredMembers = members.filter((member) => {
+    if (statusFilter !== 'semua' && member.status !== statusFilter) {
+      return false;
+    }
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      member.name.toLowerCase().includes(q) ||
+      member.email.toLowerCase().includes(q) ||
+      member.memberCode.toLowerCase().includes(q) ||
+      (member.username?.toLowerCase().includes(q) ?? false)
+    );
+  });
+
+  const filterTabs: { id: 'semua' | MemberStatus; label: string }[] = [
+    { id: 'semua', label: isEn ? 'All' : 'Semua' },
+    {
+      id: 'menunggu_konfirmasi',
+      label: isEn
+        ? `Pending Confirmation (${pendingMembers.length})`
+        : `Konfirmasi Baru (${pendingMembers.length})`,
+    },
+    { id: 'aktif', label: isEn ? 'Active' : 'Aktif' },
+    { id: 'ditangguhkan', label: isEn ? 'Suspended' : 'Ditangguhkan' },
+  ];
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -593,29 +630,145 @@ export function AdminMembersView({
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between gap-4">
-        <p className="text-sm text-[#6E5A62] tabular-nums">
-          {isEn ? (
-            <>
-              Total <strong className="text-[#2D2226]">{members.length}</strong>{' '}
-              registered members
-            </>
-          ) : (
-            <>
-              Total <strong className="text-[#2D2226]">{members.length}</strong>{' '}
-              anggota terdaftar
-            </>
-          )}
-        </p>
-        <button
-          type="button"
-          onClick={() => setAddModalOpen(true)}
-          className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-[#FFFFFF] bg-[#7D3148] hover:bg-[#66263A] rounded-xl cursor-pointer whitespace-nowrap"
-        >
-          <Plus className="w-4 h-4" />
-          <span>{isEn ? 'Add Member' : 'Tambah Anggota'}</span>
-        </button>
+      {/* Pending Member Confirmations Banner */}
+      {pendingMembers.length > 0 && (
+        <section className="bg-[#FFFDFB] border border-[#F0D6B8] rounded-2xl overflow-hidden">
+          <div className="px-6 py-4 border-b border-[#F2E3D0] bg-[#FDF6ED] flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5">
+              <UserCheck className="w-5 h-5 text-[#9A5513] shrink-0" />
+              <div>
+                <h2 className="font-serif text-xl font-semibold text-[#2D2226]">
+                  {isEn
+                    ? 'New Member Confirmations'
+                    : 'Konfirmasi Anggota Baru'}
+                </h2>
+                <p className="text-xs text-[#6E5A62]">
+                  {isEn
+                    ? 'Activate newly registered accounts so they can borrow library books.'
+                    : 'Aktifkan akun pendaftar baru agar dapat meminjam koleksi buku perpustakaan.'}
+                </p>
+              </div>
+            </div>
+            <span className="px-2.5 py-1 text-xs font-semibold rounded-md bg-[#FDF1E2] text-[#9A5513] border border-[#F0D6B8] tabular-nums shrink-0">
+              {pendingMembers.length}{' '}
+              {isEn ? 'Waiting' : 'Menunggu'}
+            </span>
+          </div>
+
+          <div className="divide-y divide-[#F4E6EB]">
+            {pendingMembers.map((member) => (
+              <div
+                key={member.id}
+                className="px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+              >
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2 text-xs text-[#8C767F] mb-0.5">
+                    <span className="font-mono tabular-nums">
+                      {member.memberCode}
+                    </span>
+                    {member.username && (
+                      <>
+                        <span aria-hidden="true">·</span>
+                        <span>@{member.username}</span>
+                      </>
+                    )}
+                    <span aria-hidden="true">·</span>
+                    <span className="tabular-nums">
+                      {isEn ? 'Joined' : 'Daftar'}{' '}
+                      {formatDateId(member.joinedAt, language)}
+                    </span>
+                  </div>
+                  <p className="font-medium text-sm text-[#2D2226]">
+                    {member.name}
+                  </p>
+                  <p className="text-xs text-[#6E5A62]">{member.email}</p>
+                </div>
+
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => onActivateMember(member.id)}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-[#FFFFFF] bg-[#B5536E] hover:bg-[#9E435C] rounded-xl cursor-pointer whitespace-nowrap"
+                  >
+                    <CheckCircle2 className="w-3.5 h-3.5" />
+                    <span>{isEn ? 'Activate Account' : 'Aktifkan Akun'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onSuspendMember(member.id)}
+                    className="px-3 py-2 text-xs font-medium text-[#6E5A62] bg-[#FAF2F4] hover:bg-[#F3E2E8] border border-[#EEDCE2] rounded-xl cursor-pointer whitespace-nowrap"
+                  >
+                    {isEn ? 'Suspend' : 'Tangguhkan'}
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* Filter, Search & Add Member Controls */}
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div className="inline-flex items-center gap-1 p-1 bg-[#F4E4E9] rounded-xl overflow-x-auto">
+          {filterTabs.map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setStatusFilter(tab.id)}
+              className={`px-3.5 py-1.5 text-xs sm:text-sm font-medium rounded-lg transition-colors whitespace-nowrap cursor-pointer ${
+                statusFilter === tab.id
+                  ? 'bg-[#FFFFFF] text-[#2D2226] shadow-xs'
+                  : 'text-[#6E5A62] hover:text-[#2D2226]'
+              }`}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
+
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+          <div className="relative">
+            <Search
+              aria-hidden="true"
+              className="w-4 h-4 text-[#8C767F] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+            />
+            <input
+              type="search"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder={
+                isEn
+                  ? 'Search name, username, email...'
+                  : 'Cari nama, username, email...'
+              }
+              className="w-full sm:w-60 pl-9 pr-3 py-2 text-sm bg-[#FFFFFF] border border-[#EEDCE2] rounded-xl text-[#2D2226] focus:outline-none focus:border-[#B5536E]"
+            />
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setAddModalOpen(true)}
+            className="inline-flex items-center justify-center gap-2 px-4 py-2 text-sm font-medium text-[#FFFFFF] bg-[#7D3148] hover:bg-[#66263A] rounded-xl cursor-pointer whitespace-nowrap"
+          >
+            <Plus className="w-4 h-4" />
+            <span>{isEn ? 'Add Member' : 'Tambah Anggota'}</span>
+          </button>
+        </div>
       </div>
+
+      <p className="text-xs text-[#6E5A62] tabular-nums">
+        {isEn ? (
+          <>
+            Showing <strong className="text-[#2D2226]">{filteredMembers.length}</strong> of{' '}
+            <strong className="text-[#2D2226]">{members.length}</strong> registered members
+          </>
+        ) : (
+          <>
+            Menampilkan <strong className="text-[#2D2226]">{filteredMembers.length}</strong> dari{' '}
+            <strong className="text-[#2D2226]">{members.length}</strong> anggota terdaftar
+          </>
+        )}
+      </p>
 
       <div className="bg-[#FFFFFF] border border-[#EEDCE2] rounded-2xl overflow-x-auto">
         <table className="w-full text-left border-collapse text-sm">
@@ -639,55 +792,101 @@ export function AdminMembersView({
             </tr>
           </thead>
           <tbody className="divide-y divide-[#F4E6EB]">
-            {members.map((member) => (
-              <tr key={member.id} className="hover:bg-[#FDF9FA]">
-                <td className="py-3.5 px-5 font-mono text-xs text-[#6E5A62] tabular-nums whitespace-nowrap">
-                  {member.memberCode}
-                </td>
-                <td className="py-3.5 px-5 font-medium text-[#2D2226] whitespace-nowrap">
-                  {member.name}
-                </td>
-                <td className="py-3.5 px-5 text-[#6E5A62]">{member.email}</td>
-                <td className="py-3.5 px-5 text-[#6E5A62] tabular-nums whitespace-nowrap">
-                  {formatDateId(member.joinedAt, language)}
-                </td>
-                <td className="py-3.5 px-5 text-right font-mono tabular-nums">
-                  {member.activeLoansCount}
-                </td>
-                <td className="py-3.5 px-5 whitespace-nowrap">
-                  <span
-                    className={`inline-block px-2.5 py-0.5 text-xs font-medium rounded-md ${
-                      member.status === 'aktif'
-                        ? 'bg-[#E6F4EC] text-[#1E6B45]'
-                        : 'bg-[#FDE8EA] text-[#A62639]'
-                    }`}
-                  >
-                    {member.status === 'aktif'
-                      ? isEn
-                        ? 'Active'
-                        : 'Aktif'
-                      : isEn
-                        ? 'Suspended'
-                        : 'Ditangguhkan'}
-                  </span>
-                </td>
-                <td className="py-3.5 px-5 text-right whitespace-nowrap">
-                  <button
-                    type="button"
-                    onClick={() => onToggleMemberStatus(member.id)}
-                    className="px-3 py-1.5 text-xs font-medium text-[#5A474E] bg-[#FAF2F4] hover:bg-[#F3E2E8] border border-[#EEDCE2] rounded-lg cursor-pointer"
-                  >
-                    {member.status === 'aktif'
-                      ? isEn
-                        ? 'Suspend'
-                        : 'Tangguhkan'
-                      : isEn
-                        ? 'Activate'
-                        : 'Aktifkan'}
-                  </button>
+            {filteredMembers.length === 0 ? (
+              <tr>
+                <td
+                  colSpan={7}
+                  className="py-8 px-5 text-center text-sm text-[#6E5A62]"
+                >
+                  {isEn
+                    ? 'No members match this filter.'
+                    : 'Tidak ada data anggota yang sesuai dengan filter ini.'}
                 </td>
               </tr>
-            ))}
+            ) : (
+              filteredMembers.map((member) => (
+                <tr key={member.id} className="hover:bg-[#FDF9FA]">
+                  <td className="py-3.5 px-5 font-mono text-xs text-[#6E5A62] tabular-nums whitespace-nowrap">
+                    {member.memberCode}
+                  </td>
+                  <td className="py-3.5 px-5 whitespace-nowrap">
+                    <p className="font-medium text-[#2D2226]">{member.name}</p>
+                    {member.username && (
+                      <p className="text-xs text-[#8C767F]">@{member.username}</p>
+                    )}
+                  </td>
+                  <td className="py-3.5 px-5 text-[#6E5A62]">{member.email}</td>
+                  <td className="py-3.5 px-5 text-[#6E5A62] tabular-nums whitespace-nowrap">
+                    {formatDateId(member.joinedAt, language)}
+                  </td>
+                  <td className="py-3.5 px-5 text-right font-mono tabular-nums">
+                    {member.activeLoansCount}
+                  </td>
+                  <td className="py-3.5 px-5 whitespace-nowrap">
+                    <span
+                      className={`inline-flex items-center gap-1 px-2.5 py-0.5 text-xs font-medium rounded-md ${
+                        member.status === 'aktif'
+                          ? 'bg-[#E6F4EC] text-[#1E6B45]'
+                          : member.status === 'menunggu_konfirmasi'
+                            ? 'bg-[#FDF1E2] text-[#9A5513]'
+                            : 'bg-[#FDE8EA] text-[#A62639]'
+                      }`}
+                    >
+                      {member.status === 'menunggu_konfirmasi' && (
+                        <Clock className="w-3 h-3" />
+                      )}
+                      {member.status === 'aktif'
+                        ? isEn
+                          ? 'Active'
+                          : 'Aktif'
+                        : member.status === 'menunggu_konfirmasi'
+                          ? isEn
+                            ? 'Pending Confirmation'
+                            : 'Menunggu Konfirmasi'
+                          : isEn
+                            ? 'Suspended'
+                            : 'Ditangguhkan'}
+                    </span>
+                  </td>
+                  <td className="py-3.5 px-5 text-right whitespace-nowrap">
+                    {member.status === 'menunggu_konfirmasi' ? (
+                      <div className="inline-flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => onActivateMember(member.id)}
+                          className="px-3 py-1.5 text-xs font-semibold text-[#FFFFFF] bg-[#B5536E] hover:bg-[#9E435C] rounded-lg cursor-pointer"
+                        >
+                          {isEn ? 'Activate' : 'Aktifkan'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onSuspendMember(member.id)}
+                          className="px-2.5 py-1.5 text-xs font-medium text-[#5A474E] bg-[#FAF2F4] hover:bg-[#F3E2E8] border border-[#EEDCE2] rounded-lg cursor-pointer"
+                        >
+                          {isEn ? 'Suspend' : 'Tangguhkan'}
+                        </button>
+                      </div>
+                    ) : member.status === 'aktif' ? (
+                      <button
+                        type="button"
+                        onClick={() => onSuspendMember(member.id)}
+                        className="px-3 py-1.5 text-xs font-medium text-[#5A474E] bg-[#FAF2F4] hover:bg-[#F3E2E8] border border-[#EEDCE2] rounded-lg cursor-pointer"
+                      >
+                        {isEn ? 'Suspend' : 'Tangguhkan'}
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => onActivateMember(member.id)}
+                        className="px-3 py-1.5 text-xs font-semibold text-[#FFFFFF] bg-[#B5536E] hover:bg-[#9E435C] rounded-lg cursor-pointer"
+                      >
+                        {isEn ? 'Activate' : 'Aktifkan'}
+                      </button>
+                    )}
+                  </td>
+                </tr>
+              ))
+            )}
           </tbody>
         </table>
       </div>

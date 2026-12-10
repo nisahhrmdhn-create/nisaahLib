@@ -49,6 +49,7 @@ import {
   LibraryPolicySettings,
   LoanRecord,
   MemberRecord,
+  MemberStatus,
   ReaderSettings,
   ReadingHistoryLog,
   ReadingProgress,
@@ -282,6 +283,14 @@ export default function App() {
     document.documentElement.style.fontSize = fontSizePx;
   }, [appPreferences]);
 
+  // Keep active userProfile status synced with members registry
+  useEffect(() => {
+    const matchedMember = members.find((m) => m.id === userProfile.id);
+    if (matchedMember && matchedMember.status !== userProfile.status) {
+      setUserProfile((prev) => ({ ...prev, status: matchedMember.status }));
+    }
+  }, [members, userProfile.id, userProfile.status]);
+
   // Persist states
   useEffect(() => {
     try {
@@ -426,10 +435,11 @@ export default function App() {
     const newMember: MemberRecord = {
       id: newAccount.id,
       memberCode,
+      username: newAccount.username,
       name: newAccount.name,
       email: newAccount.email,
       joinedAt: today,
-      status: 'aktif',
+      status: 'menunggu_konfirmasi',
       activeLoansCount: 0,
     };
 
@@ -443,7 +453,7 @@ export default function App() {
       address: '',
       joinedAt: today,
       bio: 'Anggota perpustakaan digital Pustaka Nirmala.',
-      status: 'aktif',
+      status: 'menunggu_konfirmasi',
     };
 
     setMembers((prev) => [newMember, ...prev]);
@@ -466,6 +476,7 @@ export default function App() {
     const accountLangEn =
       (appPreferencesMap[account.id] ?? INITIAL_APP_PREFERENCES).language ===
       'en';
+    const isBrandNewRegistration = !accounts.some((a) => a.id === account.id);
     setRememberedIdentifier(rememberMe ? account.username : '');
     setAuthSession({
       role: account.role,
@@ -481,38 +492,69 @@ export default function App() {
           : `Selamat bertugas, ${adminProfile.name}.`
       );
     } else {
+      const matchedMember = members.find((m) => m.id === account.id);
       const existingProfile = userProfilesMap[account.id];
-      if (existingProfile) {
-        setUserProfile(existingProfile);
-      } else {
-        const matchedMember = members.find((m) => m.id === account.id);
-        const fallbackProfile: UserProfile = {
-          id: account.id,
-          memberCode:
-            matchedMember?.memberCode ?? `PN-MBR-${170 + members.length}`,
-          username: account.username,
-          name: account.name,
-          email: account.email,
-          phone: '',
-          address: '',
-          joinedAt: matchedMember?.joinedAt ?? getTodayIso(),
-          bio: accountLangEn
-            ? 'Pustaka Nirmala digital library member.'
-            : 'Anggota perpustakaan digital Pustaka Nirmala.',
-          status: matchedMember?.status ?? 'aktif',
-        };
-        setUserProfilesMap((prev) => ({
-          ...prev,
-          [account.id]: fallbackProfile,
-        }));
-        setUserProfile(fallbackProfile);
+      const latestStatus: MemberStatus = isBrandNewRegistration
+        ? 'menunggu_konfirmasi'
+        : matchedMember?.status ?? existingProfile?.status ?? 'aktif';
+
+      if (!isBrandNewRegistration) {
+        if (existingProfile) {
+          const syncedProfile: UserProfile = {
+            ...existingProfile,
+            status: latestStatus,
+          };
+          setUserProfile(syncedProfile);
+          if (syncedProfile.status !== existingProfile.status) {
+            setUserProfilesMap((prev) => ({
+              ...prev,
+              [account.id]: syncedProfile,
+            }));
+          }
+        } else {
+          const fallbackProfile: UserProfile = {
+            id: account.id,
+            memberCode:
+              matchedMember?.memberCode ?? `PN-MBR-${170 + members.length}`,
+            username: account.username,
+            name: account.name,
+            email: account.email,
+            phone: '',
+            address: '',
+            joinedAt: matchedMember?.joinedAt ?? getTodayIso(),
+            bio: accountLangEn
+              ? 'Pustaka Nirmala digital library member.'
+              : 'Anggota perpustakaan digital Pustaka Nirmala.',
+            status: latestStatus,
+          };
+          setUserProfilesMap((prev) => ({
+            ...prev,
+            [account.id]: fallbackProfile,
+          }));
+          setUserProfile(fallbackProfile);
+        }
       }
+
       setUserTab('katalog');
-      showToast(
-        accountLangEn
-          ? `Welcome back, ${account.name}.`
-          : `Selamat datang kembali, ${account.name}.`
-      );
+      if (isBrandNewRegistration) {
+        showToast(
+          accountLangEn
+            ? 'Registration complete! Your account is awaiting admin confirmation before borrowing books.'
+            : 'Pendaftaran berhasil! Akun Anda menunggu konfirmasi admin sebelum dapat meminjam buku.'
+        );
+      } else if (latestStatus === 'menunggu_konfirmasi') {
+        showToast(
+          accountLangEn
+            ? `Welcome, ${account.name}. Your account is awaiting admin activation.`
+            : `Selamat datang, ${account.name}. Akun Anda masih menunggu konfirmasi admin.`
+        );
+      } else {
+        showToast(
+          accountLangEn
+            ? `Welcome back, ${account.name}.`
+            : `Selamat datang kembali, ${account.name}.`
+        );
+      }
     }
   };
 
@@ -652,6 +694,16 @@ export default function App() {
     const activeCount = userLoans.filter(
       (l) => l.status !== 'dikembalikan'
     ).length;
+
+    if (userProfile.status === 'menunggu_konfirmasi') {
+      showToast(
+        isEn
+          ? 'Your account is awaiting admin confirmation before you can borrow books.'
+          : 'Akun Anda menunggu konfirmasi admin sebelum dapat meminjam buku.'
+      );
+      setBorrowBook(null);
+      return;
+    }
 
     if (userProfile.status === 'ditangguhkan') {
       showToast(
@@ -916,6 +968,44 @@ export default function App() {
     showToast(isEn ? 'Fine bill waived.' : 'Tagihan denda dibebaskan.');
   };
 
+  const handleSetMemberStatusAdmin = (
+    memberId: string,
+    nextStatus: MemberStatus
+  ) => {
+    const targetMember = members.find((m) => m.id === memberId);
+    setMembers((prev) =>
+      prev.map((m) => (m.id === memberId ? { ...m, status: nextStatus } : m))
+    );
+    setUserProfilesMap((prevMap) => {
+      const existing = prevMap[memberId];
+      if (!existing) return prevMap;
+      return {
+        ...prevMap,
+        [memberId]: { ...existing, status: nextStatus },
+      };
+    });
+    if (memberId === userProfile.id) {
+      setUserProfile((up) => ({
+        ...up,
+        status: nextStatus,
+      }));
+    }
+    const nameLabel = targetMember?.name ?? '';
+    if (nextStatus === 'aktif') {
+      showToast(
+        isEn
+          ? `Member account${nameLabel ? ` "${nameLabel}"` : ''} activated. Borrowing is now enabled.`
+          : `Akun anggota${nameLabel ? ` "${nameLabel}"` : ''} diaktifkan. Fitur peminjaman kini terbuka.`
+      );
+    } else {
+      showToast(
+        isEn
+          ? `Member account${nameLabel ? ` "${nameLabel}"` : ''} suspended.`
+          : `Akun anggota${nameLabel ? ` "${nameLabel}"` : ''} ditangguhkan.`
+      );
+    }
+  };
+
   const handleAddMemberAdmin = (name: string, email: string) => {
     const nextNumber = 170 + members.length;
     const newMember: MemberRecord = {
@@ -1050,6 +1140,11 @@ export default function App() {
     .filter((l) => l.status !== 'dikembalikan')
     .map((l) => l.bookId);
 
+  const pendingMembers = useMemo(
+    () => members.filter((m) => m.status === 'menunggu_konfirmasi'),
+    [members]
+  );
+
   return (
     <div className="min-h-screen flex bg-[#FDF9FA] text-[#2D2226]">
       <Sidebar
@@ -1075,6 +1170,7 @@ export default function App() {
         unpaidAdminFinesCount={
           fines.filter((f) => f.status === 'belum_lunas').length
         }
+        pendingAdminMembersCount={pendingMembers.length}
         mobileOpen={mobileSidebarOpen}
         onCloseMobile={() => setMobileSidebarOpen(false)}
         onSelectUserTab={setUserTab}
@@ -1125,6 +1221,7 @@ export default function App() {
               {userTab === 'peminjaman' && (
                 <UserLoansView
                   language={appPreferences.language}
+                  accountStatus={userProfile.status}
                   loans={userLoans}
                   books={books}
                   policy={libraryPolicy}
@@ -1257,6 +1354,7 @@ export default function App() {
                   loans={loans}
                   fines={fines}
                   membersCount={members.length}
+                  pendingMembers={pendingMembers}
                   onNavigateTab={setAdminTab}
                   onQuickAddBook={() => {
                     setAdminTab('buku');
@@ -1264,6 +1362,9 @@ export default function App() {
                   }}
                   onApproveLoan={handleApproveLoan}
                   onReturnLoan={handleReturnLoan}
+                  onActivateMember={(memberId) =>
+                    handleSetMemberStatusAdmin(memberId, 'aktif')
+                  }
                 />
               )}
 
@@ -1340,35 +1441,12 @@ export default function App() {
                   language={appPreferences.language}
                   members={members}
                   onAddMember={handleAddMemberAdmin}
-                  onToggleMemberStatus={(memberId) => {
-                    setMembers((prev) =>
-                      prev.map((m) => {
-                        if (m.id !== memberId) return m;
-                        const nextStatus =
-                          m.status === 'aktif' ? 'ditangguhkan' : 'aktif';
-                        setUserProfilesMap((prevMap) => {
-                          const existing = prevMap[memberId];
-                          if (!existing) return prevMap;
-                          return {
-                            ...prevMap,
-                            [memberId]: { ...existing, status: nextStatus },
-                          };
-                        });
-                        if (memberId === userProfile.id) {
-                          setUserProfile((up) => ({
-                            ...up,
-                            status: nextStatus,
-                          }));
-                        }
-                        return { ...m, status: nextStatus };
-                      })
-                    );
-                    showToast(
-                      isEn
-                        ? 'Membership status updated.'
-                        : 'Status keanggotaan diperbarui.'
-                    );
-                  }}
+                  onActivateMember={(memberId) =>
+                    handleSetMemberStatusAdmin(memberId, 'aktif')
+                  }
+                  onSuspendMember={(memberId) =>
+                    handleSetMemberStatusAdmin(memberId, 'ditangguhkan')
+                  }
                 />
               )}
 
@@ -1435,6 +1513,7 @@ export default function App() {
       {/* Modals & Reader */}
       <BookDetailModal
         language={appPreferences.language}
+        accountStatus={userProfile.status}
         book={detailBook}
         isBookmarked={
           detailBook ? bookmarkedIds.includes(detailBook.id) : false

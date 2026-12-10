@@ -1,10 +1,11 @@
 import { AlertCircle, BookOpen, CalendarPlus, CheckCircle2, Clock, RotateCcw } from 'lucide-react';
-import { AppLanguage, Book, LibraryPolicySettings, LoanRecord, LoanStatus } from '../types/library';
+import { AppLanguage, Book, LibraryPolicySettings, LoanRecord, LoanStatus, MemberStatus } from '../types/library';
 import { formatDateId, getDaysDifference, getTodayIso } from '../utils/formatters';
 import { BookCover } from './BookCover';
 
 interface UserLoansViewProps {
   language?: AppLanguage;
+  accountStatus?: MemberStatus;
   loans: LoanRecord[];
   books: Book[];
   policy: LibraryPolicySettings;
@@ -54,6 +55,7 @@ function StatusTag({
 
 export function UserLoansView({
   language = 'id',
+  accountStatus = 'aktif',
   loans,
   books,
   policy,
@@ -72,6 +74,43 @@ export function UserLoansView({
 
   return (
     <div className="space-y-8">
+      {accountStatus !== 'aktif' && (
+        <div
+          role="status"
+          className={`flex items-start gap-3 px-5 py-4 rounded-2xl border text-sm ${
+            accountStatus === 'menunggu_konfirmasi'
+              ? 'bg-[#FDF6ED] border-[#F0D6B8] text-[#7A430F]'
+              : 'bg-[#FDE8EA] border-[#F5C6CC] text-[#A62639]'
+          }`}
+        >
+          {accountStatus === 'menunggu_konfirmasi' ? (
+            <Clock className="w-5 h-5 shrink-0 mt-0.5 text-[#9A5513]" />
+          ) : (
+            <AlertCircle className="w-5 h-5 shrink-0 mt-0.5 text-[#A62639]" />
+          )}
+          <div className="space-y-0.5">
+            <p className="font-semibold">
+              {accountStatus === 'menunggu_konfirmasi'
+                ? isEn
+                  ? 'Borrowing Awaits Admin Activation'
+                  : 'Peminjaman Menunggu Aktivasi Admin'
+                : isEn
+                  ? 'Account Suspended'
+                  : 'Akun Ditangguhkan'}
+            </p>
+            <p className="text-xs leading-relaxed opacity-90">
+              {accountStatus === 'menunggu_konfirmasi'
+                ? isEn
+                  ? 'Your newly registered account must be activated by an admin before you can borrow books.'
+                  : 'Akun baru Anda perlu dikonfirmasi dan diaktifkan oleh pustakawan sebelum dapat mengajukan peminjaman buku.'
+                : isEn
+                  ? 'Please contact a librarian to reactivate your borrowing access.'
+                  : 'Silakan hubungi pustakawan untuk mengaktifkan kembali akses peminjaman Anda.'}
+            </p>
+          </div>
+        </div>
+      )}
+
       {/* Summary Header */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <div className="bg-[#FFFFFF] border border-[#EEDCE2] rounded-2xl p-5">

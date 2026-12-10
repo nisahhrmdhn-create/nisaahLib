@@ -176,14 +176,26 @@ export function UserProfileView({
             <div className="grid grid-cols-3 gap-3 pt-4 border-t border-[#E5C5D0] text-xs">
               <div>
                 <p className="text-[#7E656E]">Status</p>
-                <p className="font-semibold text-[#1E6B45] mt-0.5 capitalize">
+                <p
+                  className={`font-semibold mt-0.5 ${
+                    profile.status === 'aktif'
+                      ? 'text-[#1E6B45]'
+                      : profile.status === 'menunggu_konfirmasi'
+                        ? 'text-[#9A5513]'
+                        : 'text-[#A62639]'
+                  }`}
+                >
                   {profile.status === 'aktif'
                     ? isEn
                       ? 'Active'
                       : 'Aktif'
-                    : isEn
-                      ? 'Suspended'
-                      : 'Ditangguhkan'}
+                    : profile.status === 'menunggu_konfirmasi'
+                      ? isEn
+                        ? 'Pending'
+                        : 'Menunggu'
+                      : isEn
+                        ? 'Suspended'
+                        : 'Ditangguhkan'}
                 </p>
               </div>
               <div>
@@ -201,6 +213,14 @@ export function UserProfileView({
                 </p>
               </div>
             </div>
+
+            {profile.status === 'menunggu_konfirmasi' && (
+              <p className="mt-4 pt-3 border-t border-[#E5C5D0] text-[11px] leading-relaxed text-[#7A430F]">
+                {isEn
+                  ? 'Awaiting librarian confirmation. Book borrowing will be enabled once your account is activated.'
+                  : 'Menunggu konfirmasi pustakawan. Fitur peminjaman buku akan terbuka setelah akun Anda diaktifkan.'}
+              </p>
+            )}
           </div>
 
           <div className="bg-[#FFFFFF] border border-[#EEDCE2] rounded-2xl p-5 space-y-2">

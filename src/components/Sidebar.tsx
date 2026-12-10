@@ -37,6 +37,7 @@ interface SidebarProps {
   historyCount: number;
   pendingAdminLoansCount: number;
   unpaidAdminFinesCount: number;
+  pendingAdminMembersCount?: number;
   mobileOpen: boolean;
   onCloseMobile: () => void;
   onSelectUserTab: (tab: UserNavTab) => void;
@@ -57,6 +58,7 @@ export function Sidebar({
   historyCount,
   pendingAdminLoansCount,
   unpaidAdminFinesCount,
+  pendingAdminMembersCount = 0,
   mobileOpen,
   onCloseMobile,
   onSelectUserTab,
@@ -119,7 +121,12 @@ export function Sidebar({
       icon: Receipt,
       count: unpaidAdminFinesCount || undefined,
     },
-    { id: 'anggota', label: copy.adminNav.anggota, icon: Users },
+    {
+      id: 'anggota',
+      label: copy.adminNav.anggota,
+      icon: Users,
+      count: pendingAdminMembersCount || undefined,
+    },
     { id: 'profil', label: copy.adminNav.profil, icon: UserCircle },
     { id: 'pengaturan', label: copy.adminNav.pengaturan, icon: Settings },
   ];

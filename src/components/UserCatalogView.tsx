@@ -1,4 +1,4 @@
-import { Bookmark, BookMarked, BookOpen, Search, X } from 'lucide-react';
+import { AlertCircle, Bookmark, BookMarked, BookOpen, Clock, Search, X } from 'lucide-react';
 import { BOOK_CATEGORIES, HERO_LIBRARY_IMAGE } from '../data/books';
 import {
   AppLanguage,
@@ -59,6 +59,7 @@ export function UserCatalogView({
   onNavigateFines,
 }: UserCatalogViewProps) {
   const isEn = language === 'en';
+  const canBorrow = userProfile.status === 'aktif';
   const activeBookIds = new Set(
     activeLoans
       .filter((l) => l.status !== 'dikembalikan')
@@ -68,6 +69,43 @@ export function UserCatalogView({
 
   return (
     <div className="space-y-8">
+      {!canBorrow && (
+        <div
+          role="status"
+          className={`flex items-start gap-3 px-5 py-4 rounded-2xl border text-sm ${
+            userProfile.status === 'menunggu_konfirmasi'
+              ? 'bg-[#FDF6ED] border-[#F0D6B8] text-[#7A430F]'
+              : 'bg-[#FDE8EA] border-[#F5C6CC] text-[#A62639]'
+          }`}
+        >
+          {userProfile.status === 'menunggu_konfirmasi' ? (
+            <Clock className="w-5 h-5 shrink-0 mt-0.5 text-[#9A5513]" />
+          ) : (
+            <AlertCircle className="w-5 h-5 shrink-0 mt-0.5 text-[#A62639]" />
+          )}
+          <div className="space-y-0.5">
+            <p className="font-semibold">
+              {userProfile.status === 'menunggu_konfirmasi'
+                ? isEn
+                  ? 'Account Pending Admin Activation'
+                  : 'Akun Menunggu Konfirmasi Admin'
+                : isEn
+                  ? 'Membership Currently Suspended'
+                  : 'Keanggotaan Sedang Ditangguhkan'}
+            </p>
+            <p className="text-xs leading-relaxed opacity-90">
+              {userProfile.status === 'menunggu_konfirmasi'
+                ? isEn
+                  ? 'Your registration has been sent to the library admin. You can read books online now, and borrowing will open once an admin activates your account.'
+                  : 'Pendaftaran Anda telah masuk ke daftar konfirmasi admin. Anda sudah dapat membaca buku daring, dan fitur peminjaman buku akan terbuka setelah admin mengaktifkan akun Anda.'
+                : isEn
+                  ? 'Book borrowing is temporarily disabled. Please contact a librarian to reactivate your account.'
+                  : 'Fitur peminjaman dinonaktifkan sementara. Hubungi pustakawan untuk mengaktifkan kembali akun Anda.'}
+            </p>
+          </div>
+        </div>
+      )}
+
       {/* Modern Pastel Pink Editorial Hero Banner */}
       <section className="bg-[#FFFFFF] border border-[#EEDCE2] rounded-2xl overflow-hidden">
         <div className="grid grid-cols-1 lg:grid-cols-12 items-stretch">
@@ -363,12 +401,23 @@ export function UserCatalogView({
 
                     <button
                       type="button"
-                      disabled={isBorrowed || book.availableStock <= 0}
+                      disabled={isBorrowed || book.availableStock <= 0 || !canBorrow}
                       onClick={() => onBorrowBook(book)}
+                      title={
+                        !canBorrow
+                          ? userProfile.status === 'menunggu_konfirmasi'
+                            ? isEn
+                              ? 'Awaiting admin activation'
+                              : 'Menunggu aktivasi admin'
+                            : isEn
+                              ? 'Account suspended'
+                              : 'Akun ditangguhkan'
+                          : undefined
+                      }
                       className={`inline-flex items-center justify-center gap-1.5 py-2 px-3 text-xs font-semibold rounded-xl border transition-colors whitespace-nowrap ${
                         isBorrowed
                           ? 'bg-[#E6F4EC] border-[#C5E4D2] text-[#1E6B45] cursor-default'
-                          : book.availableStock <= 0
+                          : book.availableStock <= 0 || !canBorrow
                             ? 'bg-[#FAF2F4] border-[#EEDCE2] text-[#9A848D] cursor-not-allowed'
                             : 'bg-[#FAF2F4] border-[#E8CFD8] text-[#783447] hover:bg-[#F3DFE6] cursor-pointer'
                       }`}
@@ -379,13 +428,21 @@ export function UserCatalogView({
                           ? isEn
                             ? 'Borrowed'
                             : 'Dipinjam'
-                          : book.availableStock <= 0
-                            ? isEn
-                              ? 'Out'
-                              : 'Habis'
-                            : isEn
-                              ? 'Borrow'
-                              : 'Pinjam'}
+                          : !canBorrow
+                            ? userProfile.status === 'menunggu_konfirmasi'
+                              ? isEn
+                                ? 'Pending'
+                                : 'Menunggu'
+                              : isEn
+                                ? 'Locked'
+                                : 'Nonaktif'
+                            : book.availableStock <= 0
+                              ? isEn
+                                ? 'Out'
+                                : 'Habis'
+                              : isEn
+                                ? 'Borrow'
+                                : 'Pinjam'}
                       </span>
                     </button>
                   </div>

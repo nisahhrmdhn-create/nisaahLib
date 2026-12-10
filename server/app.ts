@@ -61,6 +61,28 @@ interface LibraryStore {
   progressByUser: Record<string, Record<string, ReadingProgress>>;
   historyByUser: Record<string, ReadingHistoryLog[]>;
   readerSettingsByUser: Record<string, ReaderSettings>;
+  deletedAccountIds?: string[];
+  pendingOtps?: Record<string, PendingOtpEntry>;
+}
+
+interface AccountVaultPayload {
+  v: 1;
+  account: StoredAccount;
+  member: {
+    memberCode: string;
+    joinedAt: string;
+    registeredAt?: string;
+    verificationRequestedAt?: string;
+    verificationResendCount?: number;
+    status: MemberStatus;
+  };
+  profile?: {
+    phone?: string;
+    address?: string;
+    bio?: string;
+  };
+  appPreferences?: AppPreferences;
+  iat: number;
 }
 
 interface SessionPayload {
@@ -99,27 +121,54 @@ const DEFAULT_READER_SETTINGS: ReaderSettings = {
 };
 
 const SESSION_COOKIE_NAME = 'pn_session';
+const VAULT_COOKIE_NAME = 'pn_vault';
 const SESSION_TTL_SECONDS = 7 * 24 * 60 * 60;
+const VAULT_TTL_SECONDS = 30 * 24 * 60 * 60;
 const RESET_TTL_SECONDS = 10 * 60;
 const VERIFICATION_COOLDOWN_MS = 30 * 60 * 1000;
 const KV_STORE_KEY = 'pustaka_nirmala:library_store_v1';
-
-const SESSION_SECRET =
-  process.env.SESSION_SECRET ||
-  (process.env.VERCEL
-    ? crypto
-        .createHash('sha256')
-        .update(
-          `${process.env.VERCEL_PROJECT_ID || ''}:${process.env.VERCEL_URL || 'pustaka-nirmala-fallback'}`
-        )
-        .digest('hex')
-    : crypto.randomBytes(32).toString('hex'));
 
 const IS_VERCEL = process.env.VERCEL === '1';
 const DATA_DIR = IS_VERCEL
   ? path.join(os.tmpdir(), 'pustaka-nirmala-data')
   : path.resolve(process.cwd(), '.data');
 const STORE_FILE = path.join(DATA_DIR, 'library-store.json');
+const SECRET_FILE = path.join(DATA_DIR, '.session-secret');
+
+function resolveSessionSecret(): string {
+  const fromEnv = process.env.SESSION_SECRET?.trim();
+  if (fromEnv) return fromEnv;
+
+  if (process.env.VERCEL) {
+    const projectSeed =
+      process.env.VERCEL_PROJECT_ID ||
+      process.env.VERCEL_GIT_REPO_ID ||
+      'pustaka-nirmala-vercel-project';
+    return crypto
+      .createHash('sha256')
+      .update(`pn-vercel-secret:${projectSeed}`)
+      .digest('hex');
+  }
+
+  try {
+    if (fs.existsSync(SECRET_FILE)) {
+      const saved = fs.readFileSync(SECRET_FILE, 'utf8').trim();
+      if (saved.length >= 32) return saved;
+    }
+    const generated = crypto.randomBytes(32).toString('hex');
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+    fs.writeFileSync(SECRET_FILE, generated, { encoding: 'utf8', mode: 0o600 });
+    return generated;
+  } catch {
+    return crypto.randomBytes(32).toString('hex');
+  }
+}
+
+const SESSION_SECRET = resolveSessionSecret();
+const VAULT_AES_KEY = crypto
+  .createHash('sha256')
+  .update(`pn-vault-key:${SESSION_SECRET}`)
+  .digest();
 
 const KV_URL =
   process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL || '';
@@ -266,34 +315,125 @@ function isRequestHttps(req: Request): boolean {
   return false;
 }
 
-function setSessionCookie(req: Request, res: Response, token: string): void {
+function appendCookieHeader(
+  req: Request,
+  res: Response,
+  name: string,
+  value: string,
+  maxAgeSeconds: number
+): void {
   const https = isRequestHttps(req);
   const attrs = [
-    `${SESSION_COOKIE_NAME}=${encodeURIComponent(token)}`,
+    `${name}=${encodeURIComponent(value)}`,
     'Path=/',
     'HttpOnly',
-    `Max-Age=${SESSION_TTL_SECONDS}`,
+    `Max-Age=${maxAgeSeconds}`,
     https ? 'SameSite=None' : 'SameSite=Lax',
   ];
   if (https) {
     attrs.push('Secure', 'Partitioned');
   }
-  res.setHeader('Set-Cookie', attrs.join('; '));
+  res.append('Set-Cookie', attrs.join('; '));
+}
+
+function setSessionCookie(req: Request, res: Response, token: string): void {
+  appendCookieHeader(req, res, SESSION_COOKIE_NAME, token, SESSION_TTL_SECONDS);
 }
 
 function clearSessionCookie(req: Request, res: Response): void {
-  const https = isRequestHttps(req);
-  const attrs = [
-    `${SESSION_COOKIE_NAME}=`,
-    'Path=/',
-    'HttpOnly',
-    'Max-Age=0',
-    https ? 'SameSite=None' : 'SameSite=Lax',
-  ];
-  if (https) {
-    attrs.push('Secure', 'Partitioned');
+  appendCookieHeader(req, res, SESSION_COOKIE_NAME, '', 0);
+}
+
+function sealAccountVault(payload: AccountVaultPayload): string {
+  const iv = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv('aes-256-gcm', VAULT_AES_KEY, iv);
+  const plain = Buffer.from(JSON.stringify(payload), 'utf8');
+  const encrypted = Buffer.concat([cipher.update(plain), cipher.final()]);
+  const tag = cipher.getAuthTag();
+  return `${iv.toString('base64url')}.${tag.toString('base64url')}.${encrypted.toString('base64url')}`;
+}
+
+function unsealAccountVault(token: string): AccountVaultPayload | null {
+  if (!token || typeof token !== 'string') return null;
+  const parts = token.split('.');
+  if (parts.length !== 3) return null;
+  try {
+    const iv = Buffer.from(parts[0], 'base64url');
+    const tag = Buffer.from(parts[1], 'base64url');
+    const ciphertext = Buffer.from(parts[2], 'base64url');
+    if (iv.length !== 12 || tag.length !== 16 || ciphertext.length === 0) {
+      return null;
+    }
+    const decipher = crypto.createDecipheriv('aes-256-gcm', VAULT_AES_KEY, iv);
+    decipher.setAuthTag(tag);
+    const decrypted = Buffer.concat([
+      decipher.update(ciphertext),
+      decipher.final(),
+    ]);
+    const parsed = JSON.parse(decrypted.toString('utf8')) as AccountVaultPayload;
+    if (
+      !parsed ||
+      parsed.v !== 1 ||
+      !parsed.account ||
+      parsed.account.role !== 'user' ||
+      !parsed.account.id ||
+      !parsed.account.username ||
+      !parsed.account.passwordHash
+    ) {
+      return null;
+    }
+    return parsed;
+  } catch {
+    return null;
   }
-  res.setHeader('Set-Cookie', attrs.join('; '));
+}
+
+function setAccountVaultCookie(
+  req: Request,
+  res: Response,
+  account: StoredAccount
+): void {
+  if (account.role !== 'user') return;
+  const member = store.members.find((m) => m.id === account.id);
+  const profile = store.userProfiles[account.id];
+  const payload: AccountVaultPayload = {
+    v: 1,
+    account: {
+      id: account.id,
+      role: 'user',
+      username: account.username,
+      email: account.email,
+      name: account.name,
+      passwordHash: account.passwordHash,
+    },
+    member: {
+      memberCode: member?.memberCode ?? profile?.memberCode ?? 'PN-MBR-NEW',
+      joinedAt: member?.joinedAt ?? profile?.joinedAt ?? getTodayIso(),
+      registeredAt: member?.registeredAt ?? profile?.registeredAt,
+      verificationRequestedAt:
+        member?.verificationRequestedAt ?? profile?.verificationRequestedAt,
+      verificationResendCount:
+        member?.verificationResendCount ?? profile?.verificationResendCount ?? 0,
+      status: member?.status ?? profile?.status ?? 'menunggu_konfirmasi',
+    },
+    profile: profile
+      ? {
+          phone: profile.phone,
+          address: profile.address,
+          bio: profile.bio,
+        }
+      : undefined,
+    appPreferences: store.appPreferencesMap[account.id],
+    iat: Math.floor(Date.now() / 1000),
+  };
+  const sealed = sealAccountVault(payload);
+  if (sealed.length <= 3600) {
+    appendCookieHeader(req, res, VAULT_COOKIE_NAME, sealed, VAULT_TTL_SECONDS);
+  }
+}
+
+function clearAccountVaultCookie(req: Request, res: Response): void {
+  appendCookieHeader(req, res, VAULT_COOKIE_NAME, '', 0);
 }
 
 function parseCookies(req: Request): Record<string, string> {
@@ -368,6 +508,8 @@ function buildInitialStore(): LibraryStore {
     readerSettingsByUser: {
       [INITIAL_USER_PROFILE.id]: structuredClone(DEFAULT_READER_SETTINGS),
     },
+    deletedAccountIds: [],
+    pendingOtps: {},
   };
 }
 
@@ -388,6 +530,12 @@ function loadStoreFromDisk(): LibraryStore {
     ) {
       throw new Error('Malformed store file');
     }
+    if (!Array.isArray(parsed.deletedAccountIds)) {
+      parsed.deletedAccountIds = [];
+    }
+    if (!parsed.pendingOtps || typeof parsed.pendingOtps !== 'object') {
+      parsed.pendingOtps = {};
+    }
     return parsed;
   } catch (err) {
     console.error('Failed to read store, initializing defaults:', err);
@@ -405,8 +553,13 @@ function loadStoreFromDisk(): LibraryStore {
 let store: LibraryStore = loadStoreFromDisk();
 let writeChain: Promise<void> = Promise.resolve();
 
-async function fetchRemoteKvStore(): Promise<LibraryStore | null> {
-  if (!HAS_REMOTE_KV) return null;
+type RemoteKvFetchResult =
+  | { status: 'ok'; store: LibraryStore }
+  | { status: 'empty' }
+  | { status: 'error' };
+
+async function fetchRemoteKvStore(): Promise<RemoteKvFetchResult> {
+  if (!HAS_REMOTE_KV) return { status: 'error' };
   try {
     const res = await fetch(
       `${KV_URL.replace(/\/$/, '')}/get/${encodeURIComponent(KV_STORE_KEY)}`,
@@ -414,20 +567,29 @@ async function fetchRemoteKvStore(): Promise<LibraryStore | null> {
         headers: { Authorization: `Bearer ${KV_TOKEN}` },
       }
     );
-    if (!res.ok) return null;
+    if (!res.ok) return { status: 'error' };
     const body = (await res.json()) as { result?: string | null };
-    if (!body?.result || typeof body.result !== 'string') return null;
+    if (body?.result === null || body?.result === undefined) {
+      return { status: 'empty' };
+    }
+    if (typeof body.result !== 'string') return { status: 'error' };
     const parsed = JSON.parse(body.result) as LibraryStore;
     if (
       parsed &&
       Array.isArray(parsed.accounts) &&
       Array.isArray(parsed.members)
     ) {
-      return parsed;
+      if (!Array.isArray(parsed.deletedAccountIds)) {
+        parsed.deletedAccountIds = [];
+      }
+      if (!parsed.pendingOtps || typeof parsed.pendingOtps !== 'object') {
+        parsed.pendingOtps = {};
+      }
+      return { status: 'ok', store: parsed };
     }
-    return null;
+    return { status: 'error' };
   } catch {
-    return null;
+    return { status: 'error' };
   }
 }
 
@@ -450,9 +612,9 @@ async function saveRemoteKvStore(snapshot: string): Promise<void> {
 async function syncFromRemoteKv(): Promise<void> {
   if (!HAS_REMOTE_KV) return;
   const remote = await fetchRemoteKvStore();
-  if (remote) {
-    store = remote;
-  } else {
+  if (remote.status === 'ok') {
+    store = remote.store;
+  } else if (remote.status === 'empty') {
     await saveRemoteKvStore(JSON.stringify(store));
   }
 }
@@ -619,11 +781,121 @@ function verifyCsrfIfCookieAuth(req: AuthenticatedRequest): boolean {
   return false;
 }
 
-function requireAuth(
+async function tryRestoreAccountFromVault(
+  req: Request,
+  matcher?: { accountId?: string; identifier?: string }
+): Promise<StoredAccount | null> {
+  const cookies = parseCookies(req);
+  const rawVault = cookies[VAULT_COOKIE_NAME];
+  if (!rawVault) return null;
+
+  const vault = unsealAccountVault(rawVault);
+  if (!vault) return null;
+
+  const acc = vault.account;
+  if (store.deletedAccountIds?.includes(acc.id)) {
+    return null;
+  }
+
+  if (matcher?.accountId && acc.id !== matcher.accountId) {
+    return null;
+  }
+  if (matcher?.identifier) {
+    const idLower = matcher.identifier.trim().toLowerCase();
+    if (
+      acc.username.toLowerCase() !== idLower &&
+      acc.email.toLowerCase() !== idLower
+    ) {
+      return null;
+    }
+  }
+
+  const existing = store.accounts.find((a) => a.id === acc.id);
+  if (existing) return existing;
+
+  // Guard against username/email collision with another active account
+  const conflict = store.accounts.some(
+    (a) =>
+      a.username.toLowerCase() === acc.username.toLowerCase() ||
+      a.email.toLowerCase() === acc.email.toLowerCase()
+  );
+  if (conflict) return null;
+
+  const restoredAccount: StoredAccount = {
+    id: acc.id,
+    role: 'user',
+    username: acc.username,
+    email: acc.email,
+    name: acc.name,
+    passwordHash: acc.passwordHash,
+  };
+  store.accounts.push(restoredAccount);
+
+  if (!store.members.some((m) => m.id === acc.id)) {
+    store.members.unshift({
+      id: acc.id,
+      memberCode: vault.member.memberCode,
+      username: acc.username,
+      name: acc.name,
+      email: acc.email,
+      joinedAt: vault.member.joinedAt,
+      registeredAt: vault.member.registeredAt,
+      verificationRequestedAt: vault.member.verificationRequestedAt,
+      verificationResendCount: vault.member.verificationResendCount ?? 0,
+      status: vault.member.status,
+      activeLoansCount: 0,
+    });
+  }
+
+  if (!store.userProfiles[acc.id]) {
+    store.userProfiles[acc.id] = {
+      id: acc.id,
+      memberCode: vault.member.memberCode,
+      username: acc.username,
+      name: acc.name,
+      email: acc.email,
+      phone: vault.profile?.phone ?? '',
+      address: vault.profile?.address ?? '',
+      joinedAt: vault.member.joinedAt,
+      registeredAt: vault.member.registeredAt,
+      verificationRequestedAt: vault.member.verificationRequestedAt,
+      verificationResendCount: vault.member.verificationResendCount ?? 0,
+      bio:
+        vault.profile?.bio ?? 'Anggota perpustakaan digital Pustaka Nirmala.',
+      status: vault.member.status,
+    };
+  }
+
+  if (vault.appPreferences && !store.appPreferencesMap[acc.id]) {
+    store.appPreferencesMap[acc.id] = vault.appPreferences;
+  }
+  if (!store.userNotificationsByUser[acc.id]) {
+    store.userNotificationsByUser[acc.id] = structuredClone(
+      INITIAL_USER_NOTIFICATIONS
+    );
+  }
+  if (!store.bookmarksByUser[acc.id]) {
+    store.bookmarksByUser[acc.id] = [];
+  }
+  if (!store.progressByUser[acc.id]) {
+    store.progressByUser[acc.id] = {};
+  }
+  if (!store.historyByUser[acc.id]) {
+    store.historyByUser[acc.id] = [];
+  }
+  if (!store.readerSettingsByUser[acc.id]) {
+    store.readerSettingsByUser[acc.id] = structuredClone(DEFAULT_READER_SETTINGS);
+  }
+
+  await persistStore(false);
+  return restoredAccount;
+}
+
+async function requireAuth(
   req: AuthenticatedRequest,
   res: Response,
   next: NextFunction
-): void {
+): Promise<void> {
   const { session, viaCookie } = extractSessionFromRequest(req);
   if (!session) {
     res.status(401).json({
@@ -644,9 +916,18 @@ function requireAuth(
     return;
   }
 
-  const account = store.accounts.find((a) => a.id === session.accountId);
+  let account = store.accounts.find((a) => a.id === session.accountId);
+  if (!account && !store.deletedAccountIds?.includes(session.accountId)) {
+    const restored = await tryRestoreAccountFromVault(req, {
+      accountId: session.accountId,
+    });
+    if (restored) {
+      account = restored;
+    }
+  }
   if (!account) {
     clearSessionCookie(req, res);
+    clearAccountVaultCookie(req, res);
     res.status(401).json({
       code: 'ACCOUNT_DELETED',
       message: 'Akun Anda tidak lagi terdaftar atau telah dihapus.',
@@ -662,7 +943,7 @@ function requireAdmin(
   res: Response,
   next: NextFunction
 ): void {
-  requireAuth(req, res, () => {
+  void requireAuth(req, res, () => {
     if (req.session?.role !== 'admin') {
       res.status(403).json({
         code: 'FORBIDDEN',
@@ -709,6 +990,12 @@ function removeMemberAndCascade(memberId: string): {
   delete store.historyByUser[memberId];
   delete store.readerSettingsByUser[memberId];
   pendingOtps.delete(memberId);
+  if (store.pendingOtps) {
+    delete store.pendingOtps[memberId];
+  }
+  store.deletedAccountIds = Array.from(
+    new Set([...(store.deletedAccountIds ?? []), memberId])
+  ).slice(-500);
 
   return {
     removed: true,
@@ -756,19 +1043,30 @@ export function createApiApp(): express.Express {
   });
 
   // Restore current session if cookie or bearer is valid
-  app.get('/api/auth/session', (req, res) => {
+  app.get('/api/auth/session', async (req, res) => {
     const { session } = extractSessionFromRequest(req);
     if (!session) {
       res.json({ authenticated: false });
       return;
     }
-    const account = store.accounts.find((a) => a.id === session.accountId);
+    let account = store.accounts.find((a) => a.id === session.accountId);
+    if (!account && !store.deletedAccountIds?.includes(session.accountId)) {
+      const restored = await tryRestoreAccountFromVault(req, {
+        accountId: session.accountId,
+      });
+      if (restored) {
+        account = restored;
+      }
+    }
     if (!account) {
       clearSessionCookie(req, res);
+      clearAccountVaultCookie(req, res);
       res.json({ authenticated: false, code: 'ACCOUNT_DELETED' });
       return;
     }
     const freshToken = createSessionToken(account);
+    setSessionCookie(req, res, freshToken);
+    setAccountVaultCookie(req, res, account);
     res.json({
       authenticated: true,
       token: freshToken,
@@ -777,7 +1075,7 @@ export function createApiApp(): express.Express {
   });
 
   // Login
-  app.post('/api/auth/login', (req, res) => {
+  app.post('/api/auth/login', async (req, res) => {
     const identifier =
       typeof req.body?.identifier === 'string'
         ? req.body.identifier.trim().toLowerCase()
@@ -792,11 +1090,17 @@ export function createApiApp(): express.Express {
       return;
     }
 
-    const matched = store.accounts.find(
+    let matched = store.accounts.find(
       (acc) =>
         acc.username.toLowerCase() === identifier ||
         acc.email.toLowerCase() === identifier
     );
+    if (!matched) {
+      const restored = await tryRestoreAccountFromVault(req, { identifier });
+      if (restored) {
+        matched = restored;
+      }
+    }
 
     const adminPasscodeEnv = process.env.ADMIN_PASSCODE?.trim();
     const validPass = matched
@@ -815,6 +1119,7 @@ export function createApiApp(): express.Express {
 
     const token = createSessionToken(matched);
     setSessionCookie(req, res, token);
+    setAccountVaultCookie(req, res, matched);
     res.json({
       token,
       ...buildStateForAccount(matched),
@@ -931,6 +1236,7 @@ export function createApiApp(): express.Express {
 
     const token = createSessionToken(newAccount);
     setSessionCookie(req, res, token);
+    setAccountVaultCookie(req, res, newAccount);
     res.status(201).json({
       token,
       isNewRegistration: true,
@@ -945,7 +1251,7 @@ export function createApiApp(): express.Express {
   });
 
   // Forgot Password - Verify identifier
-  app.post('/api/auth/forgot/verify', (req, res) => {
+  app.post('/api/auth/forgot/verify', async (req, res) => {
     const target =
       typeof req.body?.identifier === 'string'
         ? req.body.identifier.trim().toLowerCase()
@@ -957,11 +1263,19 @@ export function createApiApp(): express.Express {
       return;
     }
 
-    const found = store.accounts.find(
+    let found = store.accounts.find(
       (acc) =>
         acc.username.toLowerCase() === target ||
         acc.email.toLowerCase() === target
     );
+    if (!found) {
+      const restored = await tryRestoreAccountFromVault(req, {
+        identifier: target,
+      });
+      if (restored) {
+        found = restored;
+      }
+    }
     if (!found) {
       res.status(404).json({
         message: 'Akun dengan username atau email tersebut tidak ditemukan.',
@@ -995,7 +1309,15 @@ export function createApiApp(): express.Express {
       return;
     }
 
-    const account = store.accounts.find((a) => a.id === payload.accountId);
+    let account = store.accounts.find((a) => a.id === payload.accountId);
+    if (!account && !store.deletedAccountIds?.includes(payload.accountId)) {
+      const restored = await tryRestoreAccountFromVault(req, {
+        accountId: payload.accountId,
+      });
+      if (restored) {
+        account = restored;
+      }
+    }
     if (!account) {
       res.status(404).json({ message: 'Akun tidak ditemukan.' });
       return;
@@ -1003,6 +1325,7 @@ export function createApiApp(): express.Express {
 
     account.passwordHash = hashPassword(newPassword);
     await persistStore(true);
+    setAccountVaultCookie(req, res, account);
     res.json({ ok: true, username: account.username });
   });
 
@@ -1018,6 +1341,7 @@ export function createApiApp(): express.Express {
       res.status(401).json({ code: 'ACCOUNT_DELETED' });
       return;
     }
+    setAccountVaultCookie(req, res, account);
     res.json(buildStateForAccount(account));
   });
 
@@ -1062,7 +1386,7 @@ export function createApiApp(): express.Express {
   app.post(
     '/api/account/otp/send',
     requireAuth,
-    (req: AuthenticatedRequest, res) => {
+    async (req: AuthenticatedRequest, res) => {
       const account = store.accounts.find(
         (a) => a.id === req.session!.accountId
       );
@@ -1091,12 +1415,18 @@ export function createApiApp(): express.Express {
       }
 
       const code = String(Math.floor(100000 + Math.random() * 900000));
-      pendingOtps.set(account.id, {
+      const otpEntry: PendingOtpEntry = {
         codeHash: hashShortToken(code),
         email: currentEmail,
         expiresAt: Date.now() + 10 * 60 * 1000,
         verified: false,
-      });
+      };
+      pendingOtps.set(account.id, otpEntry);
+      store.pendingOtps = store.pendingOtps ?? {};
+      store.pendingOtps[account.id] = otpEntry;
+      if (HAS_REMOTE_KV) {
+        await persistStore(false);
+      }
 
       res.json({ ok: true, previewCode: code, email: currentEmail });
     }
@@ -1105,11 +1435,11 @@ export function createApiApp(): express.Express {
   app.post(
     '/api/account/otp/verify',
     requireAuth,
-    (req: AuthenticatedRequest, res) => {
+    async (req: AuthenticatedRequest, res) => {
       const accountId = req.session!.accountId;
       const otpInput =
         typeof req.body?.otp === 'string' ? req.body.otp.trim() : '';
-      const entry = pendingOtps.get(accountId);
+      const entry = pendingOtps.get(accountId) ?? store.pendingOtps?.[accountId];
 
       if (!entry || entry.expiresAt < Date.now()) {
         res
@@ -1125,6 +1455,12 @@ export function createApiApp(): express.Express {
       }
 
       entry.verified = true;
+      pendingOtps.set(accountId, entry);
+      store.pendingOtps = store.pendingOtps ?? {};
+      store.pendingOtps[accountId] = entry;
+      if (HAS_REMOTE_KV) {
+        await persistStore(false);
+      }
       res.json({ ok: true });
     }
   );
@@ -1142,7 +1478,8 @@ export function createApiApp(): express.Express {
         return;
       }
 
-      const entry = pendingOtps.get(account.id);
+      const entry =
+        pendingOtps.get(account.id) ?? store.pendingOtps?.[account.id];
       if (!entry || !entry.verified || entry.expiresAt < Date.now()) {
         res.status(403).json({
           message:
@@ -1208,10 +1545,14 @@ export function createApiApp(): express.Express {
       }
 
       pendingOtps.delete(account.id);
+      if (store.pendingOtps) {
+        delete store.pendingOtps[account.id];
+      }
       await persistStore(true);
 
       const freshToken = createSessionToken(account);
       setSessionCookie(req, res, freshToken);
+      setAccountVaultCookie(req, res, account);
       res.json({
         token: freshToken,
         ...buildStateForAccount(account),
@@ -1251,6 +1592,7 @@ export function createApiApp(): express.Express {
       removeMemberAndCascade(account.id);
       await persistStore(true);
       clearSessionCookie(req, res);
+      clearAccountVaultCookie(req, res);
       res.json({ ok: true });
     }
   );
@@ -1330,6 +1672,7 @@ export function createApiApp(): express.Express {
       }
 
       await persistStore(true);
+      setAccountVaultCookie(req, res, account);
       res.json(buildStateForAccount(account));
     }
   );
@@ -1391,6 +1734,7 @@ export function createApiApp(): express.Express {
       }
 
       await persistStore(true);
+      setAccountVaultCookie(req, res, account);
       res.json(buildStateForAccount(account));
     }
   );
@@ -1451,6 +1795,7 @@ export function createApiApp(): express.Express {
       }
 
       await persistStore(true);
+      setAccountVaultCookie(req, res, account);
       res.json(buildStateForAccount(account));
     }
   );

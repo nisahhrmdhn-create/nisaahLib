@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CheckCircle2, UserCheck, X } from 'lucide-react';
 import { AdminBooksView } from './components/AdminBooksView';
 import { AdminDashboardView } from './components/AdminDashboardView';
@@ -26,18 +26,48 @@ import {
 import { UserShelfView } from './components/UserShelfView';
 import { BOOKS_CATALOG } from './data/books';
 import {
-  INITIAL_ACCOUNTS,
   INITIAL_ADMIN_PROFILE,
   INITIAL_APP_PREFERENCES,
-  INITIAL_FINES,
   INITIAL_LIBRARY_POLICY,
-  INITIAL_LOANS,
-  INITIAL_MEMBERS,
-  INITIAL_PROGRESS_MAP,
-  INITIAL_READING_HISTORY,
   INITIAL_USER_NOTIFICATIONS,
   INITIAL_USER_PROFILE,
 } from './data/seedState';
+import {
+  apiAdminAddBook,
+  apiAdminAddMember,
+  apiAdminApproveLoan,
+  apiAdminCreateLoan,
+  apiAdminDeleteBook,
+  apiAdminDeleteMember,
+  apiAdminExtendLoan,
+  apiAdminMarkFinePaid,
+  apiAdminOverdueLoan,
+  apiAdminResetData,
+  apiAdminReturnLoan,
+  apiAdminSaveProfile,
+  apiAdminSaveSettings,
+  apiAdminSetMemberStatus,
+  apiAdminUpdateBook,
+  apiAdminWaiveFine,
+  apiBorrowBook,
+  apiDeleteMyAccount,
+  ApiError,
+  apiExtendLoan,
+  apiFetchState,
+  apiFetchSyncVersion,
+  apiLogout,
+  apiPayFine,
+  apiResendVerification,
+  apiRestoreSession,
+  apiReturnLoan,
+  apiSaveReadingState,
+  apiSaveUserPreferences,
+  apiSaveUserProfile,
+  apiUpdateAccountCredentials,
+  AuthSuccessResponse,
+  ServerStateSnapshot,
+  setAuthToken,
+} from './services/libraryApi';
 import {
   AdminNavTab,
   AdminProfile,
@@ -50,36 +80,17 @@ import {
   LoanRecord,
   MemberRecord,
   MemberStatus,
+  PublicAccount,
   ReaderSettings,
   ReadingHistoryLog,
   ReadingProgress,
-  RegisteredAccount,
   SortOption,
   UserNavTab,
   UserNotificationSettings,
   UserProfile,
 } from './types/library';
-import { addDaysIso, getDaysDifference, getTodayIso } from './utils/formatters';
 
-const STORAGE_KEYS = {
-  session: 'pn_auth_session_v3',
-  accounts: 'pn_accounts_v3',
-  rememberedId: 'pn_remembered_id_v3',
-  appPreferencesMap: 'pn_app_preferences_map_v4',
-  books: 'pn_books_v3',
-  loans: 'pn_loans_v3',
-  fines: 'pn_fines_v3',
-  members: 'pn_members_v3',
-  userProfile: 'pn_user_profile_v3',
-  userProfilesMap: 'pn_user_profiles_map_v3',
-  adminProfile: 'pn_admin_profile_v3',
-  userNotifMap: 'pn_user_notif_map_v4',
-  policy: 'pn_policy_v3',
-  bookmarksMap: 'pn_bookmarks_map_v4',
-  progressMapByUser: 'pn_progress_map_v4',
-  historyMapByUser: 'pn_history_map_v4',
-  readerSettingsMap: 'pn_reader_settings_map_v4',
-};
+const REMEMBERED_ID_STORAGE_KEY = 'pn_remembered_id_v3';
 
 const DEFAULT_READER_SETTINGS: ReaderSettings = {
   theme: 'hangat',
@@ -87,118 +98,64 @@ const DEFAULT_READER_SETTINGS: ReaderSettings = {
   fontFamily: 'serif',
 };
 
-function readStorage<T>(key: string, fallback: T): T {
+function readRememberedId(): string {
   try {
-    const raw = window.localStorage.getItem(key);
-    if (!raw) return fallback;
-    return JSON.parse(raw) as T;
+    const raw = window.localStorage.getItem(REMEMBERED_ID_STORAGE_KEY);
+    if (!raw) return '';
+    return JSON.parse(raw) as string;
   } catch {
-    return fallback;
+    return '';
+  }
+}
+
+function writeRememberedId(val: string): void {
+  try {
+    window.localStorage.setItem(REMEMBERED_ID_STORAGE_KEY, JSON.stringify(val));
+  } catch {
+    // Ignore storage error
   }
 }
 
 export default function App() {
-  const [authSession, setAuthSession] = useState<AuthSession | null>(() =>
-    readStorage<AuthSession | null>(STORAGE_KEYS.session, null)
+  const [bootingSession, setBootingSession] = useState(true);
+  const [authSession, setAuthSession] = useState<AuthSession | null>(null);
+  const [loginNotice, setLoginNotice] = useState<string | null>(null);
+  const [rememberedIdentifier, setRememberedIdentifier] =
+    useState<string>(readRememberedId);
+
+  const [accounts, setAccounts] = useState<PublicAccount[]>([]);
+  const [currentAccount, setCurrentAccount] = useState<PublicAccount | null>(
+    null
   );
-  const [accounts, setAccounts] = useState<RegisteredAccount[]>(() =>
-    readStorage<RegisteredAccount[]>(STORAGE_KEYS.accounts, INITIAL_ACCOUNTS)
+  const [appPreferences, setAppPreferences] = useState<AppPreferences>(
+    INITIAL_APP_PREFERENCES
   );
-  const [rememberedIdentifier, setRememberedIdentifier] = useState<string>(() =>
-    readStorage<string>(STORAGE_KEYS.rememberedId, '')
-  );
-  const [appPreferencesMap, setAppPreferencesMap] = useState<
-    Record<string, AppPreferences>
-  >(() =>
-    readStorage<Record<string, AppPreferences>>(
-      STORAGE_KEYS.appPreferencesMap,
-      {}
-    )
-  );
+
   const [userTab, setUserTab] = useState<UserNavTab>('katalog');
   const [adminTab, setAdminTab] = useState<AdminNavTab>('ringkasan');
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
 
-  const [books, setBooks] = useState<Book[]>(() =>
-    readStorage<Book[]>(STORAGE_KEYS.books, BOOKS_CATALOG)
+  const [books, setBooks] = useState<Book[]>(BOOKS_CATALOG);
+  const [loans, setLoans] = useState<LoanRecord[]>([]);
+  const [fines, setFines] = useState<FineRecord[]>([]);
+  const [members, setMembers] = useState<MemberRecord[]>([]);
+  const [userProfile, setUserProfile] =
+    useState<UserProfile>(INITIAL_USER_PROFILE);
+  const [adminProfile, setAdminProfile] = useState<AdminProfile>(
+    INITIAL_ADMIN_PROFILE
   );
-  const [loans, setLoans] = useState<LoanRecord[]>(() =>
-    readStorage<LoanRecord[]>(STORAGE_KEYS.loans, INITIAL_LOANS)
-  );
-  const [fines, setFines] = useState<FineRecord[]>(() =>
-    readStorage<FineRecord[]>(STORAGE_KEYS.fines, INITIAL_FINES)
-  );
-  const [members, setMembers] = useState<MemberRecord[]>(() =>
-    readStorage<MemberRecord[]>(STORAGE_KEYS.members, INITIAL_MEMBERS)
-  );
-  const [userProfilesMap, setUserProfilesMap] = useState<
-    Record<string, UserProfile>
-  >(() => {
-    const savedMap = readStorage<Record<string, UserProfile> | null>(
-      STORAGE_KEYS.userProfilesMap,
-      null
-    );
-    if (savedMap && savedMap[INITIAL_USER_PROFILE.id]) {
-      return savedMap;
-    }
-    const legacyProfile = readStorage<UserProfile>(
-      STORAGE_KEYS.userProfile,
-      INITIAL_USER_PROFILE
-    );
-    return {
-      [legacyProfile.id]: legacyProfile,
-    };
-  });
-  const [userProfile, setUserProfile] = useState<UserProfile>(() =>
-    readStorage<UserProfile>(STORAGE_KEYS.userProfile, INITIAL_USER_PROFILE)
-  );
-  const [adminProfile, setAdminProfile] = useState<AdminProfile>(() =>
-    readStorage<AdminProfile>(STORAGE_KEYS.adminProfile, INITIAL_ADMIN_PROFILE)
-  );
-  const [userNotificationsByUser, setUserNotificationsByUser] = useState<
-    Record<string, UserNotificationSettings>
-  >(() =>
-    readStorage<Record<string, UserNotificationSettings>>(
-      STORAGE_KEYS.userNotifMap,
-      { [INITIAL_USER_PROFILE.id]: INITIAL_USER_NOTIFICATIONS }
-    )
-  );
+  const [userNotifications, setUserNotifications] =
+    useState<UserNotificationSettings>(INITIAL_USER_NOTIFICATIONS);
   const [libraryPolicy, setLibraryPolicy] = useState<LibraryPolicySettings>(
-    () =>
-      readStorage<LibraryPolicySettings>(
-        STORAGE_KEYS.policy,
-        INITIAL_LIBRARY_POLICY
-      )
+    INITIAL_LIBRARY_POLICY
   );
-  const [bookmarksByUser, setBookmarksByUser] = useState<
-    Record<string, string[]>
-  >(() =>
-    readStorage<Record<string, string[]>>(STORAGE_KEYS.bookmarksMap, {
-      [INITIAL_USER_PROFILE.id]: ['catatan-kebun-sunyi', 'surat-musim-hujan'],
-    })
-  );
-  const [progressByUser, setProgressByUser] = useState<
-    Record<string, Record<string, ReadingProgress>>
-  >(() =>
-    readStorage<Record<string, Record<string, ReadingProgress>>>(
-      STORAGE_KEYS.progressMapByUser,
-      { [INITIAL_USER_PROFILE.id]: INITIAL_PROGRESS_MAP }
-    )
-  );
-  const [historyByUser, setHistoryByUser] = useState<
-    Record<string, ReadingHistoryLog[]>
-  >(() =>
-    readStorage<Record<string, ReadingHistoryLog[]>>(
-      STORAGE_KEYS.historyMapByUser,
-      { [INITIAL_USER_PROFILE.id]: INITIAL_READING_HISTORY }
-    )
-  );
-  const [readerSettingsByUser, setReaderSettingsByUser] = useState<
-    Record<string, ReaderSettings>
-  >(() =>
-    readStorage<Record<string, ReaderSettings>>(STORAGE_KEYS.readerSettingsMap, {
-      [INITIAL_USER_PROFILE.id]: DEFAULT_READER_SETTINGS,
-    })
+  const [bookmarkedIds, setBookmarkedIds] = useState<string[]>([]);
+  const [progressMap, setProgressMap] = useState<
+    Record<string, ReadingProgress>
+  >({});
+  const [readingHistory, setReadingHistory] = useState<ReadingHistoryLog[]>([]);
+  const [readerSettings, setReaderSettings] = useState<ReaderSettings>(
+    DEFAULT_READER_SETTINGS
   );
 
   // Catalog Filters & Modals
@@ -216,56 +173,108 @@ export default function App() {
   } | null>(null);
 
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const serverVersionRef = useRef<number>(0);
 
-  const showToast = (msg: string) => {
+  const showToast = useCallback((msg: string) => {
     setToastMessage(msg);
-  };
+  }, []);
 
   useEffect(() => {
     if (!toastMessage) return;
-    const timer = setTimeout(() => setToastMessage(null), 3500);
+    const timer = setTimeout(() => setToastMessage(null), 3800);
     return () => clearTimeout(timer);
   }, [toastMessage]);
 
-  const activeAccount = useMemo(() => {
-    if (!authSession) return undefined;
-    return accounts.find(
-      (a) =>
-        a.role === authSession.role &&
-        a.username.toLowerCase() === authSession.username.toLowerCase()
-    );
-  }, [accounts, authSession]);
+  const clearClientSession = useCallback((notice?: string) => {
+    setAuthToken(null);
+    setReaderState(null);
+    setDetailBook(null);
+    setBorrowBook(null);
+    setAdminAddBookOpen(false);
+    setMobileSidebarOpen(false);
+    setToastMessage(null);
+    setAuthSession(null);
+    setCurrentAccount(null);
+    setAccounts([]);
+    setMembers([]);
+    setLoans([]);
+    setFines([]);
+    serverVersionRef.current = 0;
+    if (notice) {
+      setLoginNotice(notice);
+    }
+  }, []);
 
-  // Independent preferences per logged-in account (fallback to default on login screen)
-  const appPreferences = useMemo<AppPreferences>(() => {
-    if (!activeAccount) return INITIAL_APP_PREFERENCES;
-    return appPreferencesMap[activeAccount.id] ?? INITIAL_APP_PREFERENCES;
-  }, [activeAccount, appPreferencesMap]);
+  const applyServerSnapshot = useCallback((snapshot: ServerStateSnapshot) => {
+    serverVersionRef.current = snapshot.version;
+    setCurrentAccount(snapshot.currentAccount);
+    setAccounts(snapshot.accounts);
+    setBooks(snapshot.books);
+    setLoans(snapshot.loans);
+    setFines(snapshot.fines);
+    setLibraryPolicy(snapshot.libraryPolicy);
+    setAppPreferences(snapshot.appPreferences);
 
-  const isEn = appPreferences.language === 'en';
+    setAuthSession((prev) => ({
+      role: snapshot.role,
+      username: snapshot.currentAccount.username,
+      loggedInAt: prev?.loggedInAt ?? new Date().toISOString(),
+    }));
 
-  const activeUserId = userProfile.id;
-  const userNotifications = useMemo(
-    () =>
-      userNotificationsByUser[activeUserId] ?? INITIAL_USER_NOTIFICATIONS,
-    [userNotificationsByUser, activeUserId]
+    if (snapshot.role === 'admin') {
+      if (snapshot.members) setMembers(snapshot.members);
+      if (snapshot.adminProfile) setAdminProfile(snapshot.adminProfile);
+    } else {
+      if (snapshot.userProfile) setUserProfile(snapshot.userProfile);
+      if (snapshot.userNotifications)
+        setUserNotifications(snapshot.userNotifications);
+      if (snapshot.bookmarks) setBookmarkedIds(snapshot.bookmarks);
+      if (snapshot.progressMap) setProgressMap(snapshot.progressMap);
+      if (snapshot.readingHistory) setReadingHistory(snapshot.readingHistory);
+      if (snapshot.readerSettings) setReaderSettings(snapshot.readerSettings);
+    }
+  }, []);
+
+  const handleApiError = useCallback(
+    (err: unknown, fallbackMessage?: string) => {
+      if (err instanceof ApiError && err.status === 401) {
+        clearClientSession(err.message);
+        return;
+      }
+      showToast(
+        err instanceof Error
+          ? err.message
+          : (fallbackMessage ?? 'Terjadi kendala saat menyinkronkan data.')
+      );
+    },
+    [clearClientSession, showToast]
   );
-  const bookmarkedIds = useMemo(
-    () => bookmarksByUser[activeUserId] ?? [],
-    [bookmarksByUser, activeUserId]
-  );
-  const progressMap = useMemo(
-    () => progressByUser[activeUserId] ?? {},
-    [progressByUser, activeUserId]
-  );
-  const readingHistory = useMemo(
-    () => historyByUser[activeUserId] ?? [],
-    [historyByUser, activeUserId]
-  );
-  const readerSettings = useMemo(
-    () => readerSettingsByUser[activeUserId] ?? DEFAULT_READER_SETTINGS,
-    [readerSettingsByUser, activeUserId]
-  );
+
+  // Restore session on initial load
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      try {
+        const restored = await apiRestoreSession();
+        if (!active) return;
+        if (restored.authenticated && restored.token && restored.currentAccount) {
+          setAuthToken(restored.token);
+          applyServerSnapshot(restored as ServerStateSnapshot);
+        } else if (restored.code === 'ACCOUNT_DELETED') {
+          setLoginNotice(
+            'Akun Anda telah dihapus dan tidak lagi aktif.'
+          );
+        }
+      } catch {
+        // Ignore network check error during initial session probe
+      } finally {
+        if (active) setBootingSession(false);
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [applyServerSnapshot]);
 
   // Apply language, theme, and root font size for the active account only
   useEffect(() => {
@@ -283,164 +292,82 @@ export default function App() {
     document.documentElement.style.fontSize = fontSizePx;
   }, [appPreferences]);
 
-  // Keep active userProfile status and verification fields synced with members registry
-  useEffect(() => {
-    const matchedMember = members.find((m) => m.id === userProfile.id);
-    if (!matchedMember) return;
-    const nextVerificationRequestedAt =
-      matchedMember.verificationRequestedAt ??
-      userProfile.verificationRequestedAt;
-    const nextResendCount =
-      matchedMember.verificationResendCount ??
-      userProfile.verificationResendCount;
-
-    if (
-      matchedMember.status !== userProfile.status ||
-      nextVerificationRequestedAt !== userProfile.verificationRequestedAt ||
-      nextResendCount !== userProfile.verificationResendCount
-    ) {
-      setUserProfile((prev) => ({
-        ...prev,
-        status: matchedMember.status,
-        verificationRequestedAt:
-          matchedMember.verificationRequestedAt ?? prev.verificationRequestedAt,
-        verificationResendCount:
-          matchedMember.verificationResendCount ?? prev.verificationResendCount,
-      }));
+  const refreshFromServer = useCallback(async () => {
+    try {
+      const snapshot = await apiFetchState();
+      applyServerSnapshot(snapshot);
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) {
+        clearClientSession(err.message);
+      }
     }
-  }, [
-    members,
-    userProfile.id,
-    userProfile.status,
-    userProfile.verificationRequestedAt,
-    userProfile.verificationResendCount,
-  ]);
+  }, [applyServerSnapshot, clearClientSession]);
 
-  // Ensure every registered user account appears in the admin members registry
+  // Real-time cross-device sync (SSE + reliable lightweight version polling)
   useEffect(() => {
-    const userAccounts = accounts.filter((a) => a.role === 'user');
-    const missing = userAccounts.filter(
-      (a) => !members.some((m) => m.id === a.id)
-    );
-    if (missing.length === 0) return;
+    if (!authSession) return;
 
-    const today = getTodayIso();
-    const nowIso = new Date().toISOString();
-    setMembers((prev) => {
-      const existingIds = new Set(prev.map((m) => m.id));
-      const additions: MemberRecord[] = missing
-        .filter((a) => !existingIds.has(a.id))
-        .map((a, idx) => {
-          const profile = userProfilesMap[a.id];
-          return {
-            id: a.id,
-            memberCode:
-              profile?.memberCode ?? `PN-MBR-${170 + prev.length + idx}`,
-            username: a.username,
-            name: a.name,
-            email: a.email,
-            joinedAt: profile?.joinedAt ?? today,
-            registeredAt: profile?.registeredAt ?? nowIso,
-            verificationRequestedAt:
-              profile?.verificationRequestedAt ?? nowIso,
-            verificationResendCount: profile?.verificationResendCount ?? 0,
-            status: profile?.status ?? 'menunggu_konfirmasi',
-            activeLoansCount: 0,
+    let cancelled = false;
+    let eventSource: EventSource | null = null;
+
+    try {
+      eventSource = new EventSource('/api/events', { withCredentials: true });
+      eventSource.addEventListener('sync', (evt) => {
+        if (cancelled) return;
+        try {
+          const data = JSON.parse((evt as MessageEvent).data) as {
+            version?: number;
           };
-        });
-      return additions.length > 0 ? [...additions, ...prev] : prev;
-    });
-  }, [accounts, members, userProfilesMap]);
-
-  // Cross-tab real-time sync so registrations & admin approvals reflect across open tabs
-  useEffect(() => {
-    const handleStorageSync = (e: StorageEvent) => {
-      if (!e.key || e.newValue === null) return;
-      try {
-        if (e.key === STORAGE_KEYS.accounts) {
-          setAccounts(JSON.parse(e.newValue) as RegisteredAccount[]);
-        } else if (e.key === STORAGE_KEYS.members) {
-          setMembers(JSON.parse(e.newValue) as MemberRecord[]);
-        } else if (e.key === STORAGE_KEYS.userProfilesMap) {
-          setUserProfilesMap(
-            JSON.parse(e.newValue) as Record<string, UserProfile>
-          );
-        } else if (e.key === STORAGE_KEYS.loans) {
-          setLoans(JSON.parse(e.newValue) as LoanRecord[]);
-        } else if (e.key === STORAGE_KEYS.fines) {
-          setFines(JSON.parse(e.newValue) as FineRecord[]);
-        } else if (e.key === STORAGE_KEYS.books) {
-          setBooks(JSON.parse(e.newValue) as Book[]);
+          if (
+            typeof data.version === 'number' &&
+            data.version !== serverVersionRef.current
+          ) {
+            void refreshFromServer();
+          }
+        } catch {
+          void refreshFromServer();
         }
-      } catch {
-        // Ignore malformed storage payload
+      });
+    } catch {
+      // Fallback to polling below
+    }
+
+    const pollTimer = window.setInterval(async () => {
+      if (cancelled || document.visibilityState === 'hidden') return;
+      try {
+        const { version } = await apiFetchSyncVersion();
+        if (!cancelled && version !== serverVersionRef.current) {
+          await refreshFromServer();
+        }
+      } catch (err) {
+        if (!cancelled && err instanceof ApiError && err.status === 401) {
+          clearClientSession(err.message);
+        }
+      }
+    }, 3000);
+
+    const handleVisibilityOrFocus = () => {
+      if (document.visibilityState === 'visible') {
+        void refreshFromServer();
       }
     };
+    window.addEventListener('focus', handleVisibilityOrFocus);
+    document.addEventListener('visibilitychange', handleVisibilityOrFocus);
 
-    window.addEventListener('storage', handleStorageSync);
-    return () => window.removeEventListener('storage', handleStorageSync);
-  }, []);
+    return () => {
+      cancelled = true;
+      eventSource?.close();
+      window.clearInterval(pollTimer);
+      window.removeEventListener('focus', handleVisibilityOrFocus);
+      document.removeEventListener('visibilitychange', handleVisibilityOrFocus);
+    };
+  }, [authSession, clearClientSession, refreshFromServer]);
 
-  // Persist states
-  useEffect(() => {
-    try {
-      const writeIfChanged = (key: string, value: unknown) => {
-        const serialized = JSON.stringify(value);
-        if (window.localStorage.getItem(key) !== serialized) {
-          window.localStorage.setItem(key, serialized);
-        }
-      };
-
-      writeIfChanged(STORAGE_KEYS.session, authSession);
-      writeIfChanged(STORAGE_KEYS.accounts, accounts);
-      writeIfChanged(STORAGE_KEYS.rememberedId, rememberedIdentifier);
-      writeIfChanged(STORAGE_KEYS.appPreferencesMap, appPreferencesMap);
-      writeIfChanged(STORAGE_KEYS.books, books);
-      writeIfChanged(STORAGE_KEYS.loans, loans);
-      writeIfChanged(STORAGE_KEYS.fines, fines);
-      writeIfChanged(STORAGE_KEYS.members, members);
-      writeIfChanged(STORAGE_KEYS.userProfile, userProfile);
-      writeIfChanged(STORAGE_KEYS.userProfilesMap, userProfilesMap);
-      writeIfChanged(STORAGE_KEYS.adminProfile, adminProfile);
-      writeIfChanged(STORAGE_KEYS.userNotifMap, userNotificationsByUser);
-      writeIfChanged(STORAGE_KEYS.policy, libraryPolicy);
-      writeIfChanged(STORAGE_KEYS.bookmarksMap, bookmarksByUser);
-      writeIfChanged(STORAGE_KEYS.progressMapByUser, progressByUser);
-      writeIfChanged(STORAGE_KEYS.historyMapByUser, historyByUser);
-      writeIfChanged(STORAGE_KEYS.readerSettingsMap, readerSettingsByUser);
-    } catch {
-      // Ignore storage quota errors
-    }
-  }, [
-    authSession,
-    accounts,
-    rememberedIdentifier,
-    appPreferencesMap,
-    books,
-    loans,
-    fines,
-    members,
-    userProfile,
-    userProfilesMap,
-    adminProfile,
-    userNotificationsByUser,
-    libraryPolicy,
-    bookmarksByUser,
-    progressByUser,
-    historyByUser,
-    readerSettingsByUser,
-  ]);
+  const isEn = appPreferences.language === 'en';
 
   // Derived data for current user
-  const userLoans = useMemo(
-    () => loans.filter((l) => l.memberId === userProfile.id),
-    [loans, userProfile.id]
-  );
-
-  const userFines = useMemo(
-    () => fines.filter((f) => f.memberId === userProfile.id),
-    [fines, userProfile.id]
-  );
+  const userLoans = useMemo(() => loans, [loans]);
+  const userFines = useMemo(() => fines, [fines]);
 
   const unpaidUserFineTotal = useMemo(
     () =>
@@ -498,210 +425,95 @@ export default function App() {
   );
 
   // Auth Handlers
-  const handleRegisterAccount = (newAccount: RegisteredAccount) => {
-    setAccounts((prev) => [...prev, newAccount]);
-    const nextNumber = 170 + members.length;
-    const memberCode = `PN-MBR-${nextNumber}`;
-    const today = getTodayIso();
-    const nowIso = new Date().toISOString();
-
-    const newMember: MemberRecord = {
-      id: newAccount.id,
-      memberCode,
-      username: newAccount.username,
-      name: newAccount.name,
-      email: newAccount.email,
-      joinedAt: today,
-      registeredAt: nowIso,
-      verificationRequestedAt: nowIso,
-      verificationResendCount: 0,
-      status: 'menunggu_konfirmasi',
-      activeLoansCount: 0,
-    };
-
-    const newProfile: UserProfile = {
-      id: newAccount.id,
-      memberCode,
-      username: newAccount.username,
-      name: newAccount.name,
-      email: newAccount.email,
-      phone: '',
-      address: '',
-      joinedAt: today,
-      registeredAt: nowIso,
-      verificationRequestedAt: nowIso,
-      verificationResendCount: 0,
-      bio: 'Anggota perpustakaan digital Pustaka Nirmala.',
-      status: 'menunggu_konfirmasi',
-    };
-
-    setMembers((prev) => [newMember, ...prev]);
-    setUserProfilesMap((prev) => ({ ...prev, [newAccount.id]: newProfile }));
-    setUserProfile(newProfile);
-  };
-
-  const handleResetPassword = (accountId: string, newPassword: string) => {
-    setAccounts((prev) =>
-      prev.map((acc) =>
-        acc.id === accountId ? { ...acc, password: newPassword } : acc
-      )
-    );
-  };
-
-  const handleLoginSuccess = (
-    account: RegisteredAccount,
-    rememberMe: boolean
+  const handleAuthSuccess = (
+    res: AuthSuccessResponse,
+    rememberMe: boolean,
+    identifier: string
   ) => {
-    const accountLangEn =
-      (appPreferencesMap[account.id] ?? INITIAL_APP_PREFERENCES).language ===
-      'en';
-    const isBrandNewRegistration = !accounts.some((a) => a.id === account.id);
-    setRememberedIdentifier(rememberMe ? account.username : '');
-    setAuthSession({
-      role: account.role,
-      username: account.username,
-      loggedInAt: new Date().toISOString(),
-    });
+    setLoginNotice(null);
+    const nextRemember = rememberMe ? identifier : '';
+    setRememberedIdentifier(nextRemember);
+    writeRememberedId(nextRemember);
 
-    if (account.role === 'admin') {
+    applyServerSnapshot(res);
+
+    const accountLangEn = res.appPreferences.language === 'en';
+    if (res.role === 'admin') {
       setAdminTab('ringkasan');
       showToast(
         accountLangEn
-          ? `Welcome back on duty, ${adminProfile.name}.`
-          : `Selamat bertugas, ${adminProfile.name}.`
+          ? `Welcome back on duty, ${res.adminProfile?.name ?? res.currentAccount.name}.`
+          : `Selamat bertugas, ${res.adminProfile?.name ?? res.currentAccount.name}.`
       );
     } else {
-      const matchedMember = members.find((m) => m.id === account.id);
-      const existingProfile = userProfilesMap[account.id];
-      const latestStatus: MemberStatus = isBrandNewRegistration
-        ? 'menunggu_konfirmasi'
-        : matchedMember?.status ?? existingProfile?.status ?? 'aktif';
-
-      if (!isBrandNewRegistration) {
-        if (existingProfile) {
-          const syncedProfile: UserProfile = {
-            ...existingProfile,
-            status: latestStatus,
-          };
-          setUserProfile(syncedProfile);
-          if (syncedProfile.status !== existingProfile.status) {
-            setUserProfilesMap((prev) => ({
-              ...prev,
-              [account.id]: syncedProfile,
-            }));
-          }
-        } else {
-          const fallbackProfile: UserProfile = {
-            id: account.id,
-            memberCode:
-              matchedMember?.memberCode ?? `PN-MBR-${170 + members.length}`,
-            username: account.username,
-            name: account.name,
-            email: account.email,
-            phone: '',
-            address: '',
-            joinedAt: matchedMember?.joinedAt ?? getTodayIso(),
-            bio: accountLangEn
-              ? 'Pustaka Nirmala digital library member.'
-              : 'Anggota perpustakaan digital Pustaka Nirmala.',
-            status: latestStatus,
-          };
-          setUserProfilesMap((prev) => ({
-            ...prev,
-            [account.id]: fallbackProfile,
-          }));
-          setUserProfile(fallbackProfile);
-        }
-      }
-
       setUserTab('katalog');
-      if (isBrandNewRegistration) {
+      const status = res.userProfile?.status ?? 'aktif';
+      if (res.isNewRegistration) {
         showToast(
           accountLangEn
             ? 'Registration complete! Your account is awaiting admin confirmation before borrowing books.'
             : 'Pendaftaran berhasil! Akun Anda menunggu konfirmasi admin sebelum dapat meminjam buku.'
         );
-      } else if (latestStatus === 'menunggu_konfirmasi') {
+      } else if (status === 'menunggu_konfirmasi') {
         showToast(
           accountLangEn
-            ? `Welcome, ${account.name}. Your account is awaiting admin activation.`
-            : `Selamat datang, ${account.name}. Akun Anda masih menunggu konfirmasi admin.`
+            ? `Welcome, ${res.currentAccount.name}. Your account is awaiting admin activation.`
+            : `Selamat datang, ${res.currentAccount.name}. Akun Anda masih menunggu konfirmasi admin.`
         );
       } else {
         showToast(
           accountLangEn
-            ? `Welcome back, ${account.name}.`
-            : `Selamat datang kembali, ${account.name}.`
+            ? `Welcome back, ${res.currentAccount.name}.`
+            : `Selamat datang kembali, ${res.currentAccount.name}.`
         );
       }
     }
   };
 
-  const handleLogout = () => {
-    setReaderState(null);
-    setDetailBook(null);
-    setBorrowBook(null);
-    setAdminAddBookOpen(false);
-    setMobileSidebarOpen(false);
-    setToastMessage(null);
-    setAuthSession(null);
+  const handleLogout = async () => {
+    await apiLogout().catch(() => undefined);
+    clearClientSession();
   };
 
-  // Reading & History Helpers (scoped per active user account)
-  const updateCurrentUserHistory = (
-    updater: (prev: ReadingHistoryLog[]) => ReadingHistoryLog[]
-  ) => {
-    setHistoryByUser((prevMap) => ({
-      ...prevMap,
-      [activeUserId]: updater(prevMap[activeUserId] ?? []),
-    }));
-  };
-
-  const updateCurrentUserProgress = (
-    updater: (
-      prev: Record<string, ReadingProgress>
-    ) => Record<string, ReadingProgress>
-  ) => {
-    setProgressByUser((prevMap) => ({
-      ...prevMap,
-      [activeUserId]: updater(prevMap[activeUserId] ?? {}),
-    }));
-  };
-
-  const appendReadingLog = (book: Book, chapterIndex: number) => {
+  // Reading & History Helpers (synced per active user account on server)
+  const buildNextReadingLog = (
+    prev: ReadingHistoryLog[],
+    book: Book,
+    chapterIndex: number
+  ): ReadingHistoryLog[] => {
     const chapter = book.chapters[chapterIndex] ?? book.chapters[0];
-    if (!chapter) return;
+    if (!chapter) return prev;
     const nowIso = new Date().toISOString();
-
-    updateCurrentUserHistory((prev) => {
-      const latest = prev[0];
-      if (
-        latest &&
-        latest.bookId === book.id &&
-        latest.chapterNumber === chapter.number
-      ) {
-        return [{ ...latest, readAt: nowIso }, ...prev.slice(1)];
-      }
-      const nextLog: ReadingHistoryLog = {
-        id: `rh-${Date.now()}`,
-        bookId: book.id,
-        chapterNumber: chapter.number,
-        chapterTitle: chapter.title,
-        readAt: nowIso,
-        durationMinutes: chapter.readingTimeMinutes,
-      };
-      return [nextLog, ...prev].slice(0, 30);
-    });
+    const latest = prev[0];
+    if (
+      latest &&
+      latest.bookId === book.id &&
+      latest.chapterNumber === chapter.number
+    ) {
+      return [{ ...latest, readAt: nowIso }, ...prev.slice(1)];
+    }
+    const nextLog: ReadingHistoryLog = {
+      id: `rh-${Date.now()}`,
+      bookId: book.id,
+      chapterNumber: chapter.number,
+      chapterTitle: chapter.title,
+      readAt: nowIso,
+      durationMinutes: chapter.readingTimeMinutes,
+    };
+    return [nextLog, ...prev].slice(0, 30);
   };
 
-  const toggleBookmark = (bookId: string) => {
-    setBookmarksByUser((prevMap) => {
-      const current = prevMap[activeUserId] ?? [];
-      const next = current.includes(bookId)
-        ? current.filter((id) => id !== bookId)
-        : [...current, bookId];
-      return { ...prevMap, [activeUserId]: next };
-    });
+  const toggleBookmark = async (bookId: string) => {
+    const nextBookmarks = bookmarkedIds.includes(bookId)
+      ? bookmarkedIds.filter((id) => id !== bookId)
+      : [...bookmarkedIds, bookId];
+    setBookmarkedIds(nextBookmarks);
+    try {
+      const state = await apiSaveReadingState({ bookmarks: nextBookmarks });
+      applyServerSnapshot(state);
+    } catch (err) {
+      handleApiError(err);
+    }
   };
 
   const openBookInReader = (book: Book, chapterIndex?: number) => {
@@ -714,16 +526,24 @@ export default function App() {
     setReaderState({ book, chapterIndex: targetIndex });
 
     if (userNotifications.autoSaveProgress) {
-      updateCurrentUserProgress((prev) => ({
-        ...prev,
+      const nextProgress: Record<string, ReadingProgress> = {
+        ...progressMap,
         [book.id]: {
           bookId: book.id,
           chapterIndex: targetIndex,
           lastReadAt: new Date().toISOString(),
-          completedChapters: prev[book.id]?.completedChapters ?? [],
+          completedChapters: progressMap[book.id]?.completedChapters ?? [],
         },
-      }));
-      appendReadingLog(book, targetIndex);
+      };
+      const nextHistory = buildNextReadingLog(readingHistory, book, targetIndex);
+      setProgressMap(nextProgress);
+      setReadingHistory(nextHistory);
+      void apiSaveReadingState({
+        progressMap: nextProgress,
+        readingHistory: nextHistory,
+      })
+        .then(applyServerSnapshot)
+        .catch(() => undefined);
     }
   };
 
@@ -732,121 +552,83 @@ export default function App() {
     const { book } = readerState;
     setReaderState({ book, chapterIndex: nextIndex });
     if (userNotifications.autoSaveProgress) {
-      updateCurrentUserProgress((prev) => ({
-        ...prev,
+      const nextProgress: Record<string, ReadingProgress> = {
+        ...progressMap,
         [book.id]: {
           bookId: book.id,
           chapterIndex: nextIndex,
           lastReadAt: new Date().toISOString(),
-          completedChapters: prev[book.id]?.completedChapters ?? [],
+          completedChapters: progressMap[book.id]?.completedChapters ?? [],
         },
-      }));
-      appendReadingLog(book, nextIndex);
+      };
+      const nextHistory = buildNextReadingLog(readingHistory, book, nextIndex);
+      setProgressMap(nextProgress);
+      setReadingHistory(nextHistory);
+      void apiSaveReadingState({
+        progressMap: nextProgress,
+        readingHistory: nextHistory,
+      })
+        .then(applyServerSnapshot)
+        .catch(() => undefined);
     }
   };
 
   const handleMarkChapterComplete = (chapterId: string) => {
     if (!readerState) return;
     const bookId = readerState.book.id;
-    updateCurrentUserProgress((prev) => {
-      const existing = prev[bookId] ?? {
-        bookId,
-        chapterIndex: readerState.chapterIndex,
+    const existing = progressMap[bookId] ?? {
+      bookId,
+      chapterIndex: readerState.chapterIndex,
+      lastReadAt: new Date().toISOString(),
+      completedChapters: [],
+    };
+    const done = existing.completedChapters.includes(chapterId);
+    const nextProgress: Record<string, ReadingProgress> = {
+      ...progressMap,
+      [bookId]: {
+        ...existing,
         lastReadAt: new Date().toISOString(),
-        completedChapters: [],
-      };
-      const done = existing.completedChapters.includes(chapterId);
-      return {
-        ...prev,
-        [bookId]: {
-          ...existing,
-          lastReadAt: new Date().toISOString(),
-          completedChapters: done
-            ? existing.completedChapters
-            : [...existing.completedChapters, chapterId],
-        },
-      };
-    });
+        completedChapters: done
+          ? existing.completedChapters
+          : [...existing.completedChapters, chapterId],
+      },
+    };
+    setProgressMap(nextProgress);
+    void apiSaveReadingState({ progressMap: nextProgress })
+      .then(applyServerSnapshot)
+      .catch(() => undefined);
   };
 
   // Loan & Fine Handlers
-  const handleConfirmBorrow = (book: Book, durationDays: number, notes: string) => {
-    const activeCount = userLoans.filter(
-      (l) => l.status !== 'dikembalikan'
-    ).length;
-
-    if (userProfile.status === 'menunggu_konfirmasi') {
-      showToast(
-        isEn
-          ? 'Your account is awaiting admin confirmation before you can borrow books.'
-          : 'Akun Anda menunggu konfirmasi admin sebelum dapat meminjam buku.'
-      );
+  const handleConfirmBorrow = async (
+    book: Book,
+    durationDays: number,
+    notes: string
+  ) => {
+    try {
+      const { loan, state } = await apiBorrowBook({
+        bookId: book.id,
+        durationDays,
+        notes,
+      });
+      applyServerSnapshot(state);
       setBorrowBook(null);
-      return;
-    }
-
-    if (userProfile.status === 'ditangguhkan') {
       showToast(
-        isEn
-          ? 'Membership is currently suspended. Please contact a librarian.'
-          : 'Keanggotaan sedang ditangguhkan. Hubungi admin perpustakaan.'
+        loan.status === 'dipinjam'
+          ? isEn
+            ? `Successfully borrowed "${book.title}" until ${loan.dueDate}.`
+            : `Berhasil meminjam "${book.title}" hingga ${loan.dueDate}.`
+          : isEn
+            ? `Borrow request for "${book.title}" sent to Admin.`
+            : `Permohonan pinjam "${book.title}" dikirim ke Admin.`
       );
+    } catch (err) {
       setBorrowBook(null);
-      return;
+      handleApiError(err);
     }
-
-    if (activeCount >= libraryPolicy.maxActiveLoansPerUser) {
-      showToast(
-        isEn
-          ? `Maximum active loan limit (${libraryPolicy.maxActiveLoansPerUser} books) reached.`
-          : `Batas maksimal peminjaman (${libraryPolicy.maxActiveLoansPerUser} buku) telah tercapai.`
-      );
-      setBorrowBook(null);
-      return;
-    }
-
-    const today = getTodayIso();
-    const dueDate = addDaysIso(today, durationDays);
-    const newLoan: LoanRecord = {
-      id: `LN-2026-${Math.floor(200 + Math.random() * 799)}`,
-      bookId: book.id,
-      memberId: userProfile.id,
-      memberName: userProfile.name,
-      borrowDate: today,
-      dueDate,
-      durationDays,
-      status: libraryPolicy.autoApproveLoans ? 'dipinjam' : 'menunggu',
-      notes: notes || undefined,
-    };
-
-    setLoans((prev) => [newLoan, ...prev]);
-    setBooks((prev) =>
-      prev.map((b) =>
-        b.id === book.id
-          ? { ...b, availableStock: Math.max(0, b.availableStock - 1) }
-          : b
-      )
-    );
-    setMembers((prev) =>
-      prev.map((m) =>
-        m.id === userProfile.id
-          ? { ...m, activeLoansCount: m.activeLoansCount + 1 }
-          : m
-      )
-    );
-    setBorrowBook(null);
-    showToast(
-      libraryPolicy.autoApproveLoans
-        ? isEn
-          ? `Successfully borrowed "${book.title}" until ${dueDate}.`
-          : `Berhasil meminjam "${book.title}" hingga ${dueDate}.`
-        : isEn
-          ? `Borrow request for "${book.title}" sent to Admin.`
-          : `Permohonan pinjam "${book.title}" dikirim ke Admin.`
-    );
   };
 
-  const handleCreateManualLoanAdmin = (
+  const handleCreateManualLoanAdmin = async (
     memberId: string,
     bookId: string,
     durationDays: number,
@@ -854,344 +636,204 @@ export default function App() {
   ) => {
     const member = members.find((m) => m.id === memberId);
     const book = books.find((b) => b.id === bookId);
-    if (!member || !book || book.availableStock <= 0) return;
-
-    const today = getTodayIso();
-    const dueDate = addDaysIso(today, durationDays);
-    const newLoan: LoanRecord = {
-      id: `LN-2026-${Math.floor(200 + Math.random() * 799)}`,
-      bookId: book.id,
-      memberId: member.id,
-      memberName: member.name,
-      borrowDate: today,
-      dueDate,
-      durationDays,
-      status: 'dipinjam',
-      notes: notes || (isEn ? 'Recorded by Librarian' : 'Dicatat oleh Pustakawan'),
-    };
-
-    setLoans((prev) => [newLoan, ...prev]);
-    setBooks((prev) =>
-      prev.map((b) =>
-        b.id === book.id
-          ? { ...b, availableStock: Math.max(0, b.availableStock - 1) }
-          : b
-      )
-    );
-    setMembers((prev) =>
-      prev.map((m) =>
-        m.id === member.id
-          ? { ...m, activeLoansCount: m.activeLoansCount + 1 }
-          : m
-      )
-    );
-    showToast(
-      isEn
-        ? `Loan of "${book.title}" for ${member.name} recorded.`
-        : `Peminjaman "${book.title}" untuk ${member.name} berhasil dicatat.`
-    );
-  };
-
-  const handleExtendLoan = (loanId: string) => {
-    setLoans((prev) =>
-      prev.map((l) =>
-        l.id === loanId
-          ? {
-              ...l,
-              dueDate: addDaysIso(l.dueDate, 7),
-              durationDays: l.durationDays + 7,
-            }
-          : l
-      )
-    );
-    showToast(
-      isEn
-        ? 'Loan period extended by 7 days.'
-        : 'Masa peminjaman diperpanjang 7 hari.'
-    );
-  };
-
-  const handleReturnLoan = (loanId: string) => {
-    const target = loans.find((l) => l.id === loanId);
-    if (!target || target.status === 'dikembalikan') return;
-
-    const today = getTodayIso();
-    setLoans((prev) =>
-      prev.map((l) =>
-        l.id === loanId
-          ? { ...l, status: 'dikembalikan', returnDate: today }
-          : l
-      )
-    );
-
-    setBooks((prev) =>
-      prev.map((b) =>
-        b.id === target.bookId
-          ? { ...b, availableStock: Math.min(b.stock, b.availableStock + 1) }
-          : b
-      )
-    );
-
-    setMembers((prev) =>
-      prev.map((m) =>
-        m.id === target.memberId
-          ? { ...m, activeLoansCount: Math.max(0, m.activeLoansCount - 1) }
-          : m
-      )
-    );
-
-    showToast(
-      isEn
-        ? 'Book successfully returned to the library collection.'
-        : 'Buku berhasil dikembalikan ke koleksi perpustakaan.'
-    );
-  };
-
-  const handleApproveLoan = (loanId: string) => {
-    setLoans((prev) =>
-      prev.map((l) => (l.id === loanId ? { ...l, status: 'dipinjam' } : l))
-    );
-    showToast(
-      isEn
-        ? 'Loan approved and marked as active.'
-        : 'Peminjaman disetujui dan berstatus aktif.'
-    );
-  };
-
-  const handleSimulateOverdue = (loanId: string) => {
-    const target = loans.find((l) => l.id === loanId);
-    if (!target) return;
-
-    const today = getTodayIso();
-    const pastDue = addDaysIso(today, -3);
-    const daysLate = Math.max(1, getDaysDifference(pastDue, today));
-    const amount = daysLate * libraryPolicy.dailyFineRate;
-
-    setLoans((prev) =>
-      prev.map((l) =>
-        l.id === loanId ? { ...l, status: 'terlambat', dueDate: pastDue } : l
-      )
-    );
-
-    const alreadyHasFine = fines.some(
-      (f) => f.loanId === loanId && f.status === 'belum_lunas'
-    );
-    if (!alreadyHasFine) {
-      const newFine: FineRecord = {
-        id: `FN-2026-${Math.floor(100 + Math.random() * 899)}`,
-        loanId: target.id,
-        bookId: target.bookId,
-        memberId: target.memberId,
-        memberName: target.memberName,
-        daysLate,
-        dailyRate: libraryPolicy.dailyFineRate,
-        amount,
-        status: 'belum_lunas',
-        createdAt: today,
-      };
-      setFines((prev) => [newFine, ...prev]);
+    try {
+      const state = await apiAdminCreateLoan({
+        memberId,
+        bookId,
+        durationDays,
+        notes,
+      });
+      applyServerSnapshot(state);
+      showToast(
+        isEn
+          ? `Loan of "${book?.title ?? bookId}" for ${member?.name ?? memberId} recorded.`
+          : `Peminjaman "${book?.title ?? bookId}" untuk ${member?.name ?? memberId} berhasil dicatat.`
+      );
+    } catch (err) {
+      handleApiError(err);
     }
-    showToast(
-      isEn
-        ? 'Overdue status recorded & fine bill issued.'
-        : 'Status keterlambatan dicatat & tagihan denda diterbitkan.'
-    );
   };
 
-  const handlePayFine = (fineId: string, paymentMethod: string) => {
-    const today = getTodayIso();
-    setFines((prev) =>
-      prev.map((f) =>
-        f.id === fineId
-          ? { ...f, status: 'lunas', paidAt: today, paymentMethod }
-          : f
-      )
-    );
-    showToast(
-      isEn
-        ? `Fine payment via ${paymentMethod} succeeded.`
-        : `Pembayaran denda melalui ${paymentMethod} berhasil.`
-    );
+  const handleExtendLoan = async (loanId: string) => {
+    try {
+      const state =
+        authSession?.role === 'admin'
+          ? await apiAdminExtendLoan(loanId)
+          : await apiExtendLoan(loanId);
+      applyServerSnapshot(state);
+      showToast(
+        isEn
+          ? 'Loan period extended by 7 days.'
+          : 'Masa peminjaman diperpanjang 7 hari.'
+      );
+    } catch (err) {
+      handleApiError(err);
+    }
   };
 
-  const handleMarkFinePaidAdmin = (fineId: string) => {
-    const today = getTodayIso();
-    setFines((prev) =>
-      prev.map((f) =>
-        f.id === fineId
-          ? {
-              ...f,
-              status: 'lunas',
-              paidAt: today,
-              paymentMethod: isEn ? 'Admin Counter' : 'Loket Admin',
-            }
-          : f
-      )
-    );
-    showToast(
-      isEn ? 'Fine bill marked as paid.' : 'Tagihan denda ditandai lunas.'
-    );
+  const handleReturnLoan = async (loanId: string) => {
+    try {
+      const state =
+        authSession?.role === 'admin'
+          ? await apiAdminReturnLoan(loanId)
+          : await apiReturnLoan(loanId);
+      applyServerSnapshot(state);
+      showToast(
+        isEn
+          ? 'Book successfully returned to the library collection.'
+          : 'Buku berhasil dikembalikan ke koleksi perpustakaan.'
+      );
+    } catch (err) {
+      handleApiError(err);
+    }
   };
 
-  const handleWaiveFineAdmin = (fineId: string) => {
-    setFines((prev) =>
-      prev.map((f) =>
-        f.id === fineId
-          ? {
-              ...f,
-              status: 'dibebaskan',
-              paymentMethod: isEn ? 'Waived by Admin' : 'Dibebaskan Admin',
-            }
-          : f
-      )
-    );
-    showToast(isEn ? 'Fine bill waived.' : 'Tagihan denda dibebaskan.');
+  const handleApproveLoan = async (loanId: string) => {
+    try {
+      const state = await apiAdminApproveLoan(loanId);
+      applyServerSnapshot(state);
+      showToast(
+        isEn
+          ? 'Loan approved and marked as active.'
+          : 'Peminjaman disetujui dan berstatus aktif.'
+      );
+    } catch (err) {
+      handleApiError(err);
+    }
   };
 
-  const handleSetMemberStatusAdmin = (
+  const handleSimulateOverdue = async (loanId: string) => {
+    try {
+      const state = await apiAdminOverdueLoan(loanId);
+      applyServerSnapshot(state);
+      showToast(
+        isEn
+          ? 'Overdue status recorded & fine bill issued.'
+          : 'Status keterlambatan dicatat & tagihan denda diterbitkan.'
+      );
+    } catch (err) {
+      handleApiError(err);
+    }
+  };
+
+  const handlePayFine = async (fineId: string, paymentMethod: string) => {
+    try {
+      const state = await apiPayFine(fineId, paymentMethod);
+      applyServerSnapshot(state);
+      showToast(
+        isEn
+          ? `Fine payment via ${paymentMethod} succeeded.`
+          : `Pembayaran denda melalui ${paymentMethod} berhasil.`
+      );
+    } catch (err) {
+      handleApiError(err);
+    }
+  };
+
+  const handleMarkFinePaidAdmin = async (fineId: string) => {
+    try {
+      const state = await apiAdminMarkFinePaid(fineId);
+      applyServerSnapshot(state);
+      showToast(
+        isEn ? 'Fine bill marked as paid.' : 'Tagihan denda ditandai lunas.'
+      );
+    } catch (err) {
+      handleApiError(err);
+    }
+  };
+
+  const handleWaiveFineAdmin = async (fineId: string) => {
+    try {
+      const state = await apiAdminWaiveFine(fineId);
+      applyServerSnapshot(state);
+      showToast(isEn ? 'Fine bill waived.' : 'Tagihan denda dibebaskan.');
+    } catch (err) {
+      handleApiError(err);
+    }
+  };
+
+  const handleSetMemberStatusAdmin = async (
     memberId: string,
     nextStatus: MemberStatus
   ) => {
     const targetMember = members.find((m) => m.id === memberId);
-    setMembers((prev) =>
-      prev.map((m) => (m.id === memberId ? { ...m, status: nextStatus } : m))
-    );
-    setUserProfilesMap((prevMap) => {
-      const existing = prevMap[memberId];
-      if (!existing) return prevMap;
-      return {
-        ...prevMap,
-        [memberId]: { ...existing, status: nextStatus },
-      };
-    });
-    if (memberId === userProfile.id) {
-      setUserProfile((up) => ({
-        ...up,
-        status: nextStatus,
-      }));
-    }
-    const nameLabel = targetMember?.name ?? '';
-    if (nextStatus === 'aktif') {
-      showToast(
-        isEn
-          ? `Member account${nameLabel ? ` "${nameLabel}"` : ''} activated. Borrowing is now enabled.`
-          : `Akun anggota${nameLabel ? ` "${nameLabel}"` : ''} diaktifkan. Fitur peminjaman kini terbuka.`
-      );
-    } else {
-      showToast(
-        isEn
-          ? `Member account${nameLabel ? ` "${nameLabel}"` : ''} suspended.`
-          : `Akun anggota${nameLabel ? ` "${nameLabel}"` : ''} ditangguhkan.`
-      );
+    try {
+      const state = await apiAdminSetMemberStatus(memberId, nextStatus);
+      applyServerSnapshot(state);
+      const nameLabel = targetMember?.name ?? '';
+      if (nextStatus === 'aktif') {
+        showToast(
+          isEn
+            ? `Member account${nameLabel ? ` "${nameLabel}"` : ''} activated. Borrowing is now enabled.`
+            : `Akun anggota${nameLabel ? ` "${nameLabel}"` : ''} diaktifkan. Fitur peminjaman kini terbuka.`
+        );
+      } else {
+        showToast(
+          isEn
+            ? `Member account${nameLabel ? ` "${nameLabel}"` : ''} suspended.`
+            : `Akun anggota${nameLabel ? ` "${nameLabel}"` : ''} ditangguhkan.`
+        );
+      }
+    } catch (err) {
+      handleApiError(err);
     }
   };
 
-  const handleResendVerification = () => {
-    if (userProfile.status !== 'menunggu_konfirmasi') return;
-    const nowIso = new Date().toISOString();
-    const nextCount = (userProfile.verificationResendCount ?? 0) + 1;
-
-    setUserProfile((prev) => ({
-      ...prev,
-      verificationRequestedAt: nowIso,
-      verificationResendCount: nextCount,
-    }));
-
-    setUserProfilesMap((prev) => {
-      const existing = prev[userProfile.id];
-      if (!existing) return prev;
-      return {
-        ...prev,
-        [userProfile.id]: {
-          ...existing,
-          verificationRequestedAt: nowIso,
-          verificationResendCount: nextCount,
-        },
-      };
-    });
-
-    setMembers((prev) =>
-      prev.map((m) =>
-        m.id === userProfile.id
-          ? {
-              ...m,
-              verificationRequestedAt: nowIso,
-              verificationResendCount: nextCount,
-            }
-          : m
-      )
-    );
-
-    showToast(
-      isEn
-        ? 'Verification resend request has been sent to the admin.'
-        : 'Permintaan ulang verifikasi telah dikirim ke admin.'
-    );
+  const handleDeleteMemberAdmin = async (memberId: string) => {
+    try {
+      const res = await apiAdminDeleteMember(memberId);
+      applyServerSnapshot(res.state);
+      showToast(
+        isEn
+          ? `Member${res.removedName ? ` "${res.removedName}"` : ''} has been permanently deleted.`
+          : `Anggota${res.removedName ? ` "${res.removedName}"` : ''} berhasil dihapus secara permanen.`
+      );
+    } catch (err) {
+      handleApiError(err);
+    }
   };
 
-  const handleAddMemberAdmin = (name: string, email: string) => {
-    const nextNumber = 170 + members.length;
-    const newMember: MemberRecord = {
-      id: `usr-${Date.now()}`,
-      memberCode: `PN-MBR-${nextNumber}`,
-      name,
-      email,
-      joinedAt: getTodayIso(),
-      status: 'aktif',
-      activeLoansCount: 0,
-    };
-    setMembers((prev) => [newMember, ...prev]);
-    showToast(
-      isEn
-        ? `New member "${name}" successfully registered.`
-        : `Anggota baru "${name}" berhasil didaftarkan.`
-    );
+  const handleResendVerification = async () => {
+    try {
+      const state = await apiResendVerification();
+      applyServerSnapshot(state);
+      showToast(
+        isEn
+          ? 'Verification resend request has been sent to the admin.'
+          : 'Permintaan ulang verifikasi telah dikirim ke admin.'
+      );
+    } catch (err) {
+      handleApiError(err);
+    }
   };
 
-  const handleUpdateAccountCredentials = ({
+  const handleAddMemberAdmin = async (name: string, email: string) => {
+    try {
+      const state = await apiAdminAddMember(name, email);
+      applyServerSnapshot(state);
+      showToast(
+        isEn
+          ? `New member "${name}" successfully registered.`
+          : `Anggota baru "${name}" berhasil didaftarkan.`
+      );
+    } catch (err) {
+      handleApiError(err);
+    }
+  };
+
+  const handleUpdateAccountCredentials = async ({
     newUsername,
     newPassword,
   }: {
     newUsername: string;
     newPassword?: string;
   }) => {
-    if (!authSession || !activeAccount) return;
-
-    const oldUsername = activeAccount.username;
-    setAccounts((prev) =>
-      prev.map((acc) =>
-        acc.id === activeAccount.id
-          ? {
-              ...acc,
-              username: newUsername,
-              password: newPassword ?? acc.password,
-            }
-          : acc
-      )
-    );
-
-    setAuthSession({
-      ...authSession,
-      username: newUsername,
-    });
-
-    if (rememberedIdentifier.toLowerCase() === oldUsername.toLowerCase()) {
+    const res = await apiUpdateAccountCredentials({ newUsername, newPassword });
+    applyServerSnapshot(res);
+    if (rememberedIdentifier) {
       setRememberedIdentifier(newUsername);
+      writeRememberedId(newUsername);
     }
-
-    if (authSession.role === 'user') {
-      setUserProfile((prev) => {
-        const updated = { ...prev, username: newUsername };
-        setUserProfilesMap((mapPrev) => ({
-          ...mapPrev,
-          [updated.id]: updated,
-        }));
-        return updated;
-      });
-    } else {
-      setAdminProfile((prev) => ({ ...prev, username: newUsername }));
-    }
-
     showToast(
       isEn
         ? 'Account username & password updated successfully.'
@@ -1199,37 +841,29 @@ export default function App() {
     );
   };
 
-  const handleResetAllData = () => {
-    Object.values(STORAGE_KEYS)
-      .filter((k) => k !== STORAGE_KEYS.session)
-      .forEach((k) => window.localStorage.removeItem(k));
-    setAccounts(INITIAL_ACCOUNTS);
+  const handleDeleteMyAccount = async (password: string) => {
+    await apiDeleteMyAccount(password);
     setRememberedIdentifier('');
-    setAppPreferencesMap({});
-    setBooks(BOOKS_CATALOG);
-    setLoans(INITIAL_LOANS);
-    setFines(INITIAL_FINES);
-    setMembers(INITIAL_MEMBERS);
-    setUserProfilesMap({ [INITIAL_USER_PROFILE.id]: INITIAL_USER_PROFILE });
-    setUserProfile(INITIAL_USER_PROFILE);
-    setAdminProfile(INITIAL_ADMIN_PROFILE);
-    setUserNotificationsByUser({
-      [INITIAL_USER_PROFILE.id]: INITIAL_USER_NOTIFICATIONS,
-    });
-    setLibraryPolicy(INITIAL_LIBRARY_POLICY);
-    setBookmarksByUser({
-      [INITIAL_USER_PROFILE.id]: ['catatan-kebun-sunyi', 'surat-musim-hujan'],
-    });
-    setProgressByUser({ [INITIAL_USER_PROFILE.id]: INITIAL_PROGRESS_MAP });
-    setHistoryByUser({ [INITIAL_USER_PROFILE.id]: INITIAL_READING_HISTORY });
-    setReaderSettingsByUser({
-      [INITIAL_USER_PROFILE.id]: DEFAULT_READER_SETTINGS,
-    });
-    showToast(
+    writeRememberedId('');
+    clearClientSession(
       isEn
-        ? 'All library data has been restored to defaults.'
-        : 'Seluruh data perpustakaan dikembalikan ke kondisi awal.'
+        ? 'Your account has been permanently deleted.'
+        : 'Akun Anda telah dihapus secara permanen.'
     );
+  };
+
+  const handleResetAllData = async () => {
+    try {
+      const state = await apiAdminResetData();
+      applyServerSnapshot(state);
+      showToast(
+        isEn
+          ? 'All library data has been restored to defaults.'
+          : 'Seluruh data perpustakaan dikembalikan ke kondisi awal.'
+      );
+    } catch (err) {
+      handleApiError(err);
+    }
   };
 
   const handleTopPrimaryAction = () => {
@@ -1246,14 +880,25 @@ export default function App() {
     }
   };
 
+  if (bootingSession) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-[#FDF9FA] text-[#2D2226] p-6">
+        <div className="text-center space-y-2">
+          <p className="font-serif text-2xl font-semibold">Pustaka Nirmala</p>
+          <p className="text-xs text-[#8C767F]">
+            Menghubungkan data perpustakaan...
+          </p>
+        </div>
+      </div>
+    );
+  }
+
   if (!authSession) {
     return (
       <LoginView
-        accounts={accounts}
         rememberedIdentifier={rememberedIdentifier}
-        onLoginSuccess={handleLoginSuccess}
-        onRegisterAccount={handleRegisterAccount}
-        onResetPassword={handleResetPassword}
+        noticeMessage={loginNotice}
+        onAuthSuccess={handleAuthSuccess}
       />
     );
   }
@@ -1387,13 +1032,21 @@ export default function App() {
                   progressMap={progressMap}
                   historyLogs={readingHistory}
                   onReadBook={openBookInReader}
-                  onClearHistory={() => {
-                    updateCurrentUserHistory(() => []);
-                    showToast(
-                      isEn
-                        ? 'Reading session history log has been cleared.'
-                        : 'Log historis sesi membaca telah dibersihkan.'
-                    );
+                  onClearHistory={async () => {
+                    setReadingHistory([]);
+                    try {
+                      const state = await apiSaveReadingState({
+                        readingHistory: [],
+                      });
+                      applyServerSnapshot(state);
+                      showToast(
+                        isEn
+                          ? 'Reading session history log has been cleared.'
+                          : 'Log historis sesi membaca telah dibersihkan.'
+                      );
+                    } catch (err) {
+                      handleApiError(err);
+                    }
                   }}
                   onBrowseCatalog={() => setUserTab('katalog')}
                 />
@@ -1406,33 +1059,21 @@ export default function App() {
                   totalLoansCount={userLoans.length}
                   booksReadCount={Object.keys(progressMap).length}
                   allAccounts={accounts}
-                  onSaveProfile={(next) => {
-                    setUserProfile(next);
-                    setUserProfilesMap((prev) => ({
-                      ...prev,
-                      [next.id]: next,
-                    }));
-                    setMembers((prev) =>
-                      prev.map((m) =>
-                        m.id === next.id
-                          ? { ...m, name: next.name, email: next.email }
-                          : m
-                      )
-                    );
-                    setAccounts((prev) =>
-                      prev.map((a) =>
-                        a.id === next.id
-                          ? { ...a, name: next.name, email: next.email }
-                          : a
-                      )
-                    );
-                    showToast(
-                      isEn
-                        ? 'Member profile updated successfully.'
-                        : 'Profil anggota berhasil diperbarui.'
-                    );
+                  onSaveProfile={async (next) => {
+                    try {
+                      const state = await apiSaveUserProfile(next);
+                      applyServerSnapshot(state);
+                      showToast(
+                        isEn
+                          ? 'Member profile updated successfully.'
+                          : 'Profil anggota berhasil diperbarui.'
+                      );
+                    } catch (err) {
+                      handleApiError(err);
+                    }
                   }}
                   onUpdateCredentials={handleUpdateAccountCredentials}
+                  onDeleteMyAccount={handleDeleteMyAccount}
                   onNotify={showToast}
                   onResendVerification={handleResendVerification}
                 />
@@ -1445,30 +1086,30 @@ export default function App() {
                   notifications={userNotifications}
                   profile={userProfile}
                   allAccounts={accounts}
-                  onSavePreferences={(nextAppPrefs, nextReader, nextNotifs) => {
-                    if (activeAccount) {
-                      setAppPreferencesMap((prev) => ({
-                        ...prev,
-                        [activeAccount.id]: nextAppPrefs,
-                      }));
+                  onSavePreferences={async (
+                    nextAppPrefs,
+                    nextReader,
+                    nextNotifs
+                  ) => {
+                    try {
+                      const state = await apiSaveUserPreferences({
+                        appPreferences: nextAppPrefs,
+                        readerSettings: nextReader,
+                        notifications: nextNotifs,
+                      });
+                      applyServerSnapshot(state);
+                      showToast(
+                        nextAppPrefs.language === 'en'
+                          ? 'Your account language, theme, font, and reader settings have been saved.'
+                          : 'Pengaturan bahasa, tema, font, dan ruang baca akun Anda disimpan.'
+                      );
+                    } catch (err) {
+                      handleApiError(err);
                     }
-                    setReaderSettingsByUser((prev) => ({
-                      ...prev,
-                      [activeUserId]: nextReader,
-                    }));
-                    setUserNotificationsByUser((prev) => ({
-                      ...prev,
-                      [activeUserId]: nextNotifs,
-                    }));
-                    showToast(
-                      nextAppPrefs.language === 'en'
-                        ? 'Your account language, theme, font, and reader settings have been saved.'
-                        : 'Pengaturan bahasa, tema, font, dan ruang baca akun Anda disimpan.'
-                    );
                   }}
                   onUpdateCredentials={handleUpdateAccountCredentials}
+                  onDeleteMyAccount={handleDeleteMyAccount}
                   onNotify={showToast}
-                  onResetAllData={handleResetAllData}
                 />
               )}
             </>
@@ -1553,38 +1194,44 @@ export default function App() {
                   addModalOpen={adminAddBookOpen}
                   onOpenAddModal={() => setAdminAddBookOpen(true)}
                   onCloseAddModal={() => setAdminAddBookOpen(false)}
-                  onAddBook={(newBook) => {
-                    setBooks((prev) => [newBook, ...prev]);
-                    showToast(
-                      isEn
-                        ? `Book "${newBook.title}" added to collection.`
-                        : `Buku "${newBook.title}" ditambahkan ke koleksi.`
-                    );
+                  onAddBook={async (newBook) => {
+                    try {
+                      const state = await apiAdminAddBook(newBook);
+                      applyServerSnapshot(state);
+                      showToast(
+                        isEn
+                          ? `Book "${newBook.title}" added to collection.`
+                          : `Buku "${newBook.title}" ditambahkan ke koleksi.`
+                      );
+                    } catch (err) {
+                      handleApiError(err);
+                    }
                   }}
-                  onUpdateBook={(updated) => {
-                    setBooks((prev) =>
-                      prev.map((b) => (b.id === updated.id ? updated : b))
-                    );
-                    showToast(
-                      isEn
-                        ? `"${updated.title}" updated successfully.`
-                        : `Data "${updated.title}" berhasil diperbarui.`
-                    );
+                  onUpdateBook={async (updated) => {
+                    try {
+                      const state = await apiAdminUpdateBook(updated);
+                      applyServerSnapshot(state);
+                      showToast(
+                        isEn
+                          ? `"${updated.title}" updated successfully.`
+                          : `Data "${updated.title}" berhasil diperbarui.`
+                      );
+                    } catch (err) {
+                      handleApiError(err);
+                    }
                   }}
-                  onDeleteBook={(bookId) => {
-                    setBooks((prev) => prev.filter((b) => b.id !== bookId));
-                    setBookmarksByUser((prevMap) => {
-                      const nextMap: Record<string, string[]> = {};
-                      for (const [uid, ids] of Object.entries(prevMap)) {
-                        nextMap[uid] = ids.filter((id) => id !== bookId);
-                      }
-                      return nextMap;
-                    });
-                    showToast(
-                      isEn
-                        ? 'Book collection item removed successfully.'
-                        : 'Koleksi buku berhasil dihapus.'
-                    );
+                  onDeleteBook={async (bookId) => {
+                    try {
+                      const state = await apiAdminDeleteBook(bookId);
+                      applyServerSnapshot(state);
+                      showToast(
+                        isEn
+                          ? 'Book collection item removed successfully.'
+                          : 'Koleksi buku berhasil dihapus.'
+                      );
+                    } catch (err) {
+                      handleApiError(err);
+                    }
                   }}
                 />
               )}
@@ -1625,6 +1272,7 @@ export default function App() {
                   onSuspendMember={(memberId) =>
                     handleSetMemberStatusAdmin(memberId, 'ditangguhkan')
                   }
+                  onDeleteMember={handleDeleteMemberAdmin}
                 />
               )}
 
@@ -1636,21 +1284,19 @@ export default function App() {
                   totalLoansHandled={loans.length}
                   totalMembersCount={members.length}
                   allAccounts={accounts}
-                  currentAccountId={activeAccount?.id ?? 'adm-rani-01'}
-                  onSaveProfile={(next) => {
-                    setAdminProfile(next);
-                    setAccounts((prev) =>
-                      prev.map((a) =>
-                        a.id === (activeAccount?.id ?? 'adm-rani-01')
-                          ? { ...a, name: next.name, email: next.email }
-                          : a
-                      )
-                    );
-                    showToast(
-                      isEn
-                        ? 'Admin profile updated successfully.'
-                        : 'Profil admin berhasil diperbarui.'
-                    );
+                  currentAccountId={currentAccount?.id ?? 'adm-rani-01'}
+                  onSaveProfile={async (next) => {
+                    try {
+                      const state = await apiAdminSaveProfile(next);
+                      applyServerSnapshot(state);
+                      showToast(
+                        isEn
+                          ? 'Admin profile updated successfully.'
+                          : 'Profil admin berhasil diperbarui.'
+                      );
+                    } catch (err) {
+                      handleApiError(err);
+                    }
                   }}
                   onUpdateCredentials={handleUpdateAccountCredentials}
                   onNotify={showToast}
@@ -1663,20 +1309,22 @@ export default function App() {
                   policy={libraryPolicy}
                   adminProfile={adminProfile}
                   allAccounts={accounts}
-                  currentAccountId={activeAccount?.id ?? 'adm-rani-01'}
-                  onSaveSettings={(nextPolicy, nextAppPrefs) => {
-                    setLibraryPolicy(nextPolicy);
-                    if (activeAccount) {
-                      setAppPreferencesMap((prev) => ({
-                        ...prev,
-                        [activeAccount.id]: nextAppPrefs,
-                      }));
+                  currentAccountId={currentAccount?.id ?? 'adm-rani-01'}
+                  onSaveSettings={async (nextPolicy, nextAppPrefs) => {
+                    try {
+                      const state = await apiAdminSaveSettings({
+                        policy: nextPolicy,
+                        appPreferences: nextAppPrefs,
+                      });
+                      applyServerSnapshot(state);
+                      showToast(
+                        nextAppPrefs.language === 'en'
+                          ? 'Admin system, theme, language & font size settings saved.'
+                          : 'Pengaturan sistem, tema, bahasa & ukuran font admin disimpan.'
+                      );
+                    } catch (err) {
+                      handleApiError(err);
                     }
-                    showToast(
-                      nextAppPrefs.language === 'en'
-                        ? 'Admin system, theme, language & font size settings saved.'
-                        : 'Pengaturan sistem, tema, bahasa & ukuran font admin disimpan.'
-                    );
                   }}
                   onUpdateCredentials={handleUpdateAccountCredentials}
                   onNotify={showToast}
@@ -1728,12 +1376,12 @@ export default function App() {
           onChangeChapter={handleChangeReaderChapter}
           onMarkChapterComplete={handleMarkChapterComplete}
           onToggleBookmark={() => toggleBookmark(readerState.book.id)}
-          onUpdateSettings={(nextReader) =>
-            setReaderSettingsByUser((prev) => ({
-              ...prev,
-              [activeUserId]: nextReader,
-            }))
-          }
+          onUpdateSettings={(nextReader) => {
+            setReaderSettings(nextReader);
+            void apiSaveReadingState({ readerSettings: nextReader })
+              .then(applyServerSnapshot)
+              .catch(() => undefined);
+          }}
         />
       )}
 

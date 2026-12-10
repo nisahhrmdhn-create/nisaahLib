@@ -141,9 +141,11 @@ export interface RegisteredAccount {
   role: AppRole;
   username: string;
   email: string;
-  password: string;
+  password?: string;
   name: string;
 }
+
+export type PublicAccount = Omit<RegisteredAccount, 'password'>;
 
 export type MemberStatus = 'menunggu_konfirmasi' | 'aktif' | 'ditangguhkan';
 

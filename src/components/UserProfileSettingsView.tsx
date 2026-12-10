@@ -1,15 +1,26 @@
 import { useEffect, useRef, useState } from 'react';
-import { Camera, Check, Globe, Palette, RotateCcw, Save, Trash2, Type } from 'lucide-react';
+import {
+  AlertTriangle,
+  Camera,
+  Check,
+  Globe,
+  Lock,
+  Palette,
+  Save,
+  Trash2,
+  Type,
+  X,
+} from 'lucide-react';
 import {
   AppFontSize,
   AppLanguage,
   AppPreferences,
   AppTheme,
+  PublicAccount,
   ReaderFontFamily,
   ReaderFontSize,
   ReaderSettings,
   ReaderTheme,
-  RegisteredAccount,
   UserNotificationSettings,
   UserProfile,
 } from '../types/library';
@@ -19,17 +30,206 @@ import { resizeAvatarFile } from '../utils/imageUpload';
 import { AccountSecurityCard } from './AccountSecurityCard';
 import { MemberActivationBanner } from './MemberActivationBanner';
 
+interface DeleteMyAccountSectionProps {
+  language: AppLanguage;
+  username: string;
+  onDeleteMyAccount: (password: string) => Promise<void>;
+}
+
+function DeleteMyAccountSection({
+  language,
+  username,
+  onDeleteMyAccount,
+}: DeleteMyAccountSectionProps) {
+  const isEn = language === 'en';
+  const [modalOpen, setModalOpen] = useState(false);
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [deleting, setDeleting] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  const handleConfirmDelete = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setErrorMsg(null);
+    if (!confirmPassword.trim()) {
+      setErrorMsg(
+        isEn
+          ? 'Please enter your current password to confirm.'
+          : 'Masukkan kata sandi Anda saat ini untuk konfirmasi.'
+      );
+      return;
+    }
+
+    setDeleting(true);
+    try {
+      await onDeleteMyAccount(confirmPassword.trim());
+      setModalOpen(false);
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error
+          ? err.message
+          : isEn
+            ? 'Failed to delete account. Check your password.'
+            : 'Gagal menghapus akun. Periksa kata sandi Anda.'
+      );
+    } finally {
+      setDeleting(false);
+    }
+  };
+
+  return (
+    <>
+      <section className="bg-[#FFFDFD] border border-[#F5C6CC] rounded-2xl p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h3 className="text-sm font-semibold text-[#A62639]">
+            {isEn ? 'Delete My Account' : 'Hapus Akun Saya'}
+          </h3>
+          <p className="text-xs text-[#6E5A62] mt-0.5 max-w-xl leading-relaxed">
+            {isEn
+              ? 'Permanently delete your account, member record, reading history, and saved books across all devices.'
+              : 'Hapus akun Anda, data keanggotaan, riwayat baca, dan buku tersimpan secara permanen di semua perangkat.'}
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => {
+            setConfirmPassword('');
+            setErrorMsg(null);
+            setModalOpen(true);
+          }}
+          className="inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-semibold text-[#FFFFFF] bg-[#A62639] hover:bg-[#8B1E2E] rounded-xl cursor-pointer shrink-0 whitespace-nowrap"
+        >
+          <Trash2 className="w-3.5 h-3.5" />
+          <span>{isEn ? 'Delete My Account' : 'Hapus Akun Saya'}</span>
+        </button>
+      </section>
+
+      {modalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#2D2226]/45 backdrop-blur-xs"
+          role="dialog"
+          aria-modal="true"
+          onClick={() => {
+            if (!deleting) setModalOpen(false);
+          }}
+        >
+          <div
+            className="w-full max-w-md bg-[#FFFFFF] border border-[#EEDCE2] rounded-2xl shadow-xl overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-6 py-4 border-b border-[#EEDCE2] flex items-center justify-between">
+              <div className="flex items-center gap-2 text-[#A62639]">
+                <AlertTriangle className="w-5 h-5 shrink-0" />
+                <h2 className="font-serif text-xl font-semibold text-[#2D2226]">
+                  {isEn ? 'Confirm Account Deletion' : 'Konfirmasi Hapus Akun'}
+                </h2>
+              </div>
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={() => setModalOpen(false)}
+                aria-label={isEn ? 'Close' : 'Tutup'}
+                className="p-2 rounded-xl text-[#6E5A62] hover:bg-[#FAF2F4] cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleConfirmDelete} className="p-6 space-y-4">
+              <p className="text-sm text-[#4A3A40] leading-relaxed">
+                {isEn ? (
+                  <>
+                    You are about to permanently delete account{' '}
+                    <strong className="text-[#2D2226]">@{username}</strong>. Any
+                    active borrowed books will be returned to library stock and
+                    this action cannot be undone.
+                  </>
+                ) : (
+                  <>
+                    Anda akan menghapus akun{' '}
+                    <strong className="text-[#2D2226]">@{username}</strong>{' '}
+                    secara permanen. Pinjaman aktif akan ditutup dan stok buku
+                    dikembalikan. Tindakan ini tidak dapat dibatalkan.
+                  </>
+                )}
+              </p>
+
+              {errorMsg && (
+                <div
+                  role="alert"
+                  className="px-3.5 py-2.5 text-xs text-[#A62639] bg-[#FDE8EA] border border-[#F5C6CC] rounded-xl"
+                >
+                  {errorMsg}
+                </div>
+              )}
+
+              <div>
+                <label className="block text-xs font-medium text-[#6E5A62] mb-1.5">
+                  {isEn
+                    ? 'Enter your password to confirm'
+                    : 'Masukkan kata sandi Anda untuk konfirmasi'}
+                </label>
+                <div className="relative">
+                  <Lock
+                    aria-hidden="true"
+                    className="w-4 h-4 text-[#8C767F] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                  />
+                  <input
+                    type="password"
+                    autoFocus
+                    value={confirmPassword}
+                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    placeholder={isEn ? 'Current password' : 'Kata sandi saat ini'}
+                    className="w-full pl-10 pr-4 py-2.5 text-sm bg-[#FDF9FA] border border-[#EEDCE2] rounded-xl text-[#2D2226] focus:outline-none focus:border-[#B5536E]"
+                  />
+                </div>
+              </div>
+
+              <div className="flex justify-end gap-3 pt-1">
+                <button
+                  type="button"
+                  disabled={deleting}
+                  onClick={() => setModalOpen(false)}
+                  className="px-4 py-2 text-sm font-medium text-[#6E5A62] hover:bg-[#FAF2F4] rounded-xl cursor-pointer"
+                >
+                  {isEn ? 'Cancel' : 'Batal'}
+                </button>
+                <button
+                  type="submit"
+                  disabled={deleting}
+                  className="inline-flex items-center gap-1.5 px-5 py-2 text-sm font-semibold text-[#FFFFFF] bg-[#A62639] hover:bg-[#8B1E2E] disabled:opacity-60 rounded-xl cursor-pointer"
+                >
+                  <Trash2 className="w-4 h-4" />
+                  <span>
+                    {deleting
+                      ? isEn
+                        ? 'Deleting...'
+                        : 'Menghapus...'
+                      : isEn
+                        ? 'Delete Permanently'
+                        : 'Hapus Permanen'}
+                  </span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
+
 interface UserProfileViewProps {
   language: AppLanguage;
   profile: UserProfile;
   totalLoansCount: number;
   booksReadCount: number;
-  allAccounts: RegisteredAccount[];
+  allAccounts: PublicAccount[];
   onSaveProfile: (next: UserProfile) => void;
   onUpdateCredentials: (payload: {
     newUsername: string;
     newPassword?: string;
-  }) => void;
+  }) => Promise<void> | void;
+  onDeleteMyAccount: (password: string) => Promise<void>;
   onNotify: (msg: string) => void;
   onResendVerification?: () => void;
 }
@@ -42,6 +242,7 @@ export function UserProfileView({
   allAccounts,
   onSaveProfile,
   onUpdateCredentials,
+  onDeleteMyAccount,
   onNotify,
   onResendVerification,
 }: UserProfileViewProps) {
@@ -381,6 +582,12 @@ export function UserProfileView({
         onUpdateCredentials={onUpdateCredentials}
         onNotify={onNotify}
       />
+
+      <DeleteMyAccountSection
+        language={language}
+        username={profile.username}
+        onDeleteMyAccount={onDeleteMyAccount}
+      />
     </div>
   );
 }
@@ -390,7 +597,7 @@ interface UserSettingsViewProps {
   readerSettings: ReaderSettings;
   notifications: UserNotificationSettings;
   profile: UserProfile;
-  allAccounts: RegisteredAccount[];
+  allAccounts: PublicAccount[];
   onSavePreferences: (
     nextAppPrefs: AppPreferences,
     nextReader: ReaderSettings,
@@ -399,9 +606,9 @@ interface UserSettingsViewProps {
   onUpdateCredentials: (payload: {
     newUsername: string;
     newPassword?: string;
-  }) => void;
+  }) => Promise<void> | void;
+  onDeleteMyAccount: (password: string) => Promise<void>;
   onNotify: (msg: string) => void;
-  onResetAllData: () => void;
 }
 
 export function UserSettingsView({
@@ -412,8 +619,8 @@ export function UserSettingsView({
   allAccounts,
   onSavePreferences,
   onUpdateCredentials,
+  onDeleteMyAccount,
   onNotify,
-  onResetAllData,
 }: UserSettingsViewProps) {
   const [draftAppPrefs, setDraftAppPrefs] =
     useState<AppPreferences>(appPreferences);
@@ -774,29 +981,12 @@ export function UserSettingsView({
         onNotify={onNotify}
       />
 
-      {/* Reset Local Data */}
-      <section className="bg-[#FFFFFF] border border-[#EEDCE2] rounded-2xl p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h3 className="text-sm font-semibold text-[#2D2226]">
-            {isEn
-              ? 'Restore Initial Library Data'
-              : 'Pulihkan Data Awal Perpustakaan'}
-          </h3>
-          <p className="text-xs text-[#6E5A62] mt-0.5">
-            {isEn
-              ? 'Restores loans, fines, and collection data back to default state.'
-              : 'Mengembalikan data pinjaman, denda, dan koleksi ke kondisi awal bawaan.'}
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={onResetAllData}
-          className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-semibold text-[#A62639] bg-[#FDE8EA] hover:bg-[#FAD6DA] rounded-xl cursor-pointer shrink-0"
-        >
-          <RotateCcw className="w-3.5 h-3.5" />
-          <span>{isEn ? 'Reset Local Data' : 'Reset Data Lokal'}</span>
-        </button>
-      </section>
+      {/* Delete My Account */}
+      <DeleteMyAccountSection
+        language={appPreferences.language}
+        username={profile.username}
+        onDeleteMyAccount={onDeleteMyAccount}
+      />
     </div>
   );
 }

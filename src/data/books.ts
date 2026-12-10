@@ -1,4 +1,4 @@
-import { Book, BookCategory } from '../types/library';
+import type { Book, BookCategory } from '../types/library.ts';
 
 export const HERO_LIBRARY_IMAGE =
   '/src/assets/images/hero_library_sanctuary_1795675651599.jpg';

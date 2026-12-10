@@ -7,7 +7,7 @@ import {
   AppPreferences,
   AppTheme,
   LibraryPolicySettings,
-  RegisteredAccount,
+  PublicAccount,
 } from '../types/library';
 import { getAppCopy } from '../utils/i18n';
 import { AccountSecurityCard } from './AccountSecurityCard';
@@ -16,7 +16,7 @@ interface AdminSettingsViewProps {
   appPreferences: AppPreferences;
   policy: LibraryPolicySettings;
   adminProfile: AdminProfile;
-  allAccounts: RegisteredAccount[];
+  allAccounts: PublicAccount[];
   currentAccountId: string;
   onSaveSettings: (
     nextPolicy: LibraryPolicySettings,

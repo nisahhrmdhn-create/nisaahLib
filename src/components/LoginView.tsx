@@ -10,24 +10,26 @@ import {
   Mail,
   User,
 } from 'lucide-react';
-import { RegisteredAccount } from '../types/library';
+import {
+  apiForgotReset,
+  apiForgotVerify,
+  apiLogin,
+  apiSignup,
+  AuthSuccessResponse,
+} from '../services/libraryApi';
 
 interface LoginViewProps {
-  accounts: RegisteredAccount[];
   rememberedIdentifier: string;
-  onLoginSuccess: (account: RegisteredAccount, rememberMe: boolean) => void;
-  onRegisterAccount: (account: RegisteredAccount) => void;
-  onResetPassword: (accountId: string, newPassword: string) => void;
+  noticeMessage?: string | null;
+  onAuthSuccess: (res: AuthSuccessResponse, rememberMe: boolean, identifier: string) => void;
 }
 
 type AuthMode = 'login' | 'signup' | 'forgot';
 
 export function LoginView({
-  accounts,
   rememberedIdentifier,
-  onLoginSuccess,
-  onRegisterAccount,
-  onResetPassword,
+  noticeMessage,
+  onAuthSuccess,
 }: LoginViewProps) {
   const [mode, setMode] = useState<AuthMode>('login');
 
@@ -47,28 +49,33 @@ export function LoginView({
 
   // Forgot password fields
   const [forgotIdentifier, setForgotIdentifier] = useState('');
-  const [verifiedAccount, setVerifiedAccount] =
-    useState<RegisteredAccount | null>(null);
+  const [verifiedReset, setVerifiedReset] = useState<{
+    username: string;
+    resetToken: string;
+  } | null>(null);
   const [newPassword, setNewPassword] = useState('');
   const [confirmNewPassword, setConfirmNewPassword] = useState('');
 
   // Feedback
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [successMsg, setSuccessMsg] = useState<string | null>(null);
+  const [successMsg, setSuccessMsg] = useState<string | null>(
+    noticeMessage ?? null
+  );
 
   const switchMode = (nextMode: AuthMode) => {
     setMode(nextMode);
     setErrorMsg(null);
     setSuccessMsg(null);
     if (nextMode === 'forgot') {
-      setVerifiedAccount(null);
+      setVerifiedReset(null);
       setForgotIdentifier('');
       setNewPassword('');
       setConfirmNewPassword('');
     }
   };
 
-  const handleLoginSubmit = (e: React.FormEvent) => {
+  const handleLoginSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
     setSuccessMsg(null);
@@ -81,22 +88,22 @@ export function LoginView({
       return;
     }
 
-    const matched = accounts.find(
-      (acc) =>
-        (acc.username.toLowerCase() === cleanId ||
-          acc.email.toLowerCase() === cleanId) &&
-        acc.password === cleanPass
-    );
-
-    if (!matched) {
-      setErrorMsg('Username, email, atau kata sandi tidak sesuai.');
-      return;
+    setIsSubmitting(true);
+    try {
+      const res = await apiLogin(cleanId, cleanPass);
+      onAuthSuccess(res, rememberMe, res.currentAccount.username);
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error
+          ? err.message
+          : 'Username, email, atau kata sandi tidak sesuai.'
+      );
+    } finally {
+      setIsSubmitting(false);
     }
-
-    onLoginSuccess(matched, rememberMe);
   };
 
-  const handleSignUpSubmit = (e: React.FormEvent) => {
+  const handleSignUpSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
     setSuccessMsg(null);
@@ -125,36 +132,32 @@ export function LoginView({
       return;
     }
 
-    const exists = accounts.some(
-      (acc) =>
-        acc.username.toLowerCase() === cleanUsername ||
-        acc.email.toLowerCase() === cleanEmail
-    );
-
-    if (exists) {
-      setErrorMsg('Username atau email tersebut sudah terdaftar.');
-      return;
+    setIsSubmitting(true);
+    try {
+      const res = await apiSignup({
+        name: cleanName,
+        username: cleanUsername,
+        email: cleanEmail,
+        password: regPassword,
+      });
+      setRegName('');
+      setRegUsername('');
+      setRegEmail('');
+      setRegPassword('');
+      setRegConfirmPassword('');
+      onAuthSuccess(res, true, res.currentAccount.username);
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error
+          ? err.message
+          : 'Pendaftaran gagal. Silakan coba kembali.'
+      );
+    } finally {
+      setIsSubmitting(false);
     }
-
-    const newAccount: RegisteredAccount = {
-      id: `usr-${Date.now()}`,
-      role: 'user',
-      username: cleanUsername,
-      email: cleanEmail,
-      password: regPassword,
-      name: cleanName,
-    };
-
-    onRegisterAccount(newAccount);
-    setRegName('');
-    setRegUsername('');
-    setRegEmail('');
-    setRegPassword('');
-    setRegConfirmPassword('');
-    onLoginSuccess(newAccount, true);
   };
 
-  const handleVerifyAccount = (e: React.FormEvent) => {
+  const handleVerifyAccount = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
 
@@ -164,24 +167,25 @@ export function LoginView({
       return;
     }
 
-    const found = accounts.find(
-      (acc) =>
-        acc.username.toLowerCase() === cleanTarget ||
-        acc.email.toLowerCase() === cleanTarget
-    );
-
-    if (!found) {
-      setErrorMsg('Akun dengan username atau email tersebut tidak ditemukan.');
-      return;
+    setIsSubmitting(true);
+    try {
+      const result = await apiForgotVerify(cleanTarget);
+      setVerifiedReset(result);
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error
+          ? err.message
+          : 'Akun dengan username atau email tersebut tidak ditemukan.'
+      );
+    } finally {
+      setIsSubmitting(false);
     }
-
-    setVerifiedAccount(found);
   };
 
-  const handleConfirmResetPassword = (e: React.FormEvent) => {
+  const handleConfirmResetPassword = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
-    if (!verifiedAccount) return;
+    if (!verifiedReset) return;
 
     if (newPassword.length < 6) {
       setErrorMsg('Kata sandi baru minimal 6 karakter.');
@@ -193,14 +197,25 @@ export function LoginView({
       return;
     }
 
-    onResetPassword(verifiedAccount.id, newPassword);
-    setIdentifier(verifiedAccount.username);
-    setPassword('');
-    setMode('login');
-    setVerifiedAccount(null);
-    setSuccessMsg(
-      'Kata sandi berhasil diperbarui. Silakan masuk dengan kata sandi baru Anda.'
-    );
+    setIsSubmitting(true);
+    try {
+      const res = await apiForgotReset(verifiedReset.resetToken, newPassword);
+      setIdentifier(res.username);
+      setPassword('');
+      setMode('login');
+      setVerifiedReset(null);
+      setSuccessMsg(
+        'Kata sandi berhasil diperbarui. Silakan masuk dengan kata sandi baru Anda.'
+      );
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error
+          ? err.message
+          : 'Gagal memperbarui kata sandi. Silakan coba lagi.'
+      );
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (
@@ -234,8 +249,8 @@ export function LoginView({
               ? 'Masuk untuk melanjutkan perjalanan membaca di Pustaka Nirmala'
               : mode === 'signup'
                 ? 'Buat akun anggota untuk meminjam dan membaca buku daring'
-                : verifiedAccount
-                  ? `Atur ulang kata sandi untuk akun @${verifiedAccount.username}`
+                : verifiedReset
+                  ? `Atur ulang kata sandi untuk akun @${verifiedReset.username}`
                   : 'Masukkan username atau email yang terdaftar'}
           </p>
         </div>
@@ -330,9 +345,10 @@ export function LoginView({
 
             <button
               type="submit"
-              className="w-full inline-flex items-center justify-center gap-2 py-3.5 px-5 text-sm font-semibold text-[#FFFFFF] bg-[#B5536E] hover:bg-[#9E435C] rounded-full shadow-sm transition-colors cursor-pointer"
+              disabled={isSubmitting}
+              className="w-full inline-flex items-center justify-center gap-2 py-3.5 px-5 text-sm font-semibold text-[#FFFFFF] bg-[#B5536E] hover:bg-[#9E435C] disabled:opacity-60 rounded-full shadow-sm transition-colors cursor-pointer"
             >
-              <span>Masuk</span>
+              <span>{isSubmitting ? 'Memproses...' : 'Masuk'}</span>
               <ArrowRight className="w-4 h-4" />
             </button>
 
@@ -442,15 +458,17 @@ export function LoginView({
             </div>
 
             <p className="text-[11px] leading-relaxed text-[#6E5A62] bg-[#FAF4F6] border border-[#EEDCE2] rounded-xl px-3.5 py-2.5 text-center">
-              Pendaftaran langsung tercatat di daftar konfirmasi admin. Fitur
-              peminjaman buku aktif setelah akun diaktifkan oleh pustakawan.
+              Pendaftaran langsung tersinkron di semua perangkat dan masuk ke
+              daftar konfirmasi admin. Fitur peminjaman buku aktif setelah akun
+              diaktifkan oleh pustakawan.
             </p>
 
             <button
               type="submit"
-              className="w-full inline-flex items-center justify-center gap-2 py-3.5 px-5 mt-1 text-sm font-semibold text-[#FFFFFF] bg-[#B5536E] hover:bg-[#9E435C] rounded-full shadow-sm transition-colors cursor-pointer"
+              disabled={isSubmitting}
+              className="w-full inline-flex items-center justify-center gap-2 py-3.5 px-5 mt-1 text-sm font-semibold text-[#FFFFFF] bg-[#B5536E] hover:bg-[#9E435C] disabled:opacity-60 rounded-full shadow-sm transition-colors cursor-pointer"
             >
-              <span>Daftar Sekarang</span>
+              <span>{isSubmitting ? 'Mendaftarkan...' : 'Daftar Sekarang'}</span>
               <ArrowRight className="w-4 h-4" />
             </button>
 
@@ -470,7 +488,7 @@ export function LoginView({
         {/* FORGOT PASSWORD FORM */}
         {mode === 'forgot' && (
           <div className="space-y-4">
-            {!verifiedAccount ? (
+            {!verifiedReset ? (
               <form onSubmit={handleVerifyAccount} className="space-y-4">
                 <div className="relative">
                   <Mail
@@ -489,9 +507,10 @@ export function LoginView({
 
                 <button
                   type="submit"
-                  className="w-full inline-flex items-center justify-center gap-2 py-3.5 px-5 text-sm font-semibold text-[#FFFFFF] bg-[#B5536E] hover:bg-[#9E435C] rounded-full shadow-sm transition-colors cursor-pointer"
+                  disabled={isSubmitting}
+                  className="w-full inline-flex items-center justify-center gap-2 py-3.5 px-5 text-sm font-semibold text-[#FFFFFF] bg-[#B5536E] hover:bg-[#9E435C] disabled:opacity-60 rounded-full shadow-sm transition-colors cursor-pointer"
                 >
-                  <span>Lanjutkan</span>
+                  <span>{isSubmitting ? 'Memeriksa...' : 'Lanjutkan'}</span>
                   <ArrowRight className="w-4 h-4" />
                 </button>
               </form>
@@ -529,9 +548,12 @@ export function LoginView({
 
                 <button
                   type="submit"
-                  className="w-full inline-flex items-center justify-center gap-2 py-3.5 px-5 text-sm font-semibold text-[#FFFFFF] bg-[#B5536E] hover:bg-[#9E435C] rounded-full shadow-sm transition-colors cursor-pointer"
+                  disabled={isSubmitting}
+                  className="w-full inline-flex items-center justify-center gap-2 py-3.5 px-5 text-sm font-semibold text-[#FFFFFF] bg-[#B5536E] hover:bg-[#9E435C] disabled:opacity-60 rounded-full shadow-sm transition-colors cursor-pointer"
                 >
-                  <span>Simpan Kata Sandi Baru</span>
+                  <span>
+                    {isSubmitting ? 'Menyimpan...' : 'Simpan Kata Sandi Baru'}
+                  </span>
                 </button>
               </form>
             )}

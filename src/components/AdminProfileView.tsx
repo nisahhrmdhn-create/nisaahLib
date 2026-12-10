@@ -3,7 +3,7 @@ import { Camera, Check, Save, ShieldCheck, Trash2 } from 'lucide-react';
 import {
   AdminProfile,
   AppLanguage,
-  RegisteredAccount,
+  PublicAccount,
 } from '../types/library';
 import { formatDateId } from '../utils/formatters';
 import { resizeAvatarFile } from '../utils/imageUpload';
@@ -15,7 +15,7 @@ interface AdminProfileViewProps {
   totalBooksCount: number;
   totalLoansHandled: number;
   totalMembersCount: number;
-  allAccounts: RegisteredAccount[];
+  allAccounts: PublicAccount[];
   currentAccountId: string;
   onSaveProfile: (next: AdminProfile) => void;
   onUpdateCredentials: (payload: {

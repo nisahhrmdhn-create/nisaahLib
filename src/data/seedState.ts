@@ -1,4 +1,4 @@
-import {
+import type {
   AdminProfile,
   AppPreferences,
   FineRecord,
@@ -10,7 +10,7 @@ import {
   RegisteredAccount,
   UserNotificationSettings,
   UserProfile,
-} from '../types/library';
+} from '../types/library.ts';
 
 export const INITIAL_APP_PREFERENCES: AppPreferences = {
   language: 'id',

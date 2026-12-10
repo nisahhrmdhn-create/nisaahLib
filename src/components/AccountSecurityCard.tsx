@@ -10,18 +10,19 @@ import {
   ShieldAlert,
   User,
 } from 'lucide-react';
-import { AppLanguage, RegisteredAccount } from '../types/library';
+import { apiSendAccountOtp, apiVerifyAccountOtp } from '../services/libraryApi';
+import { AppLanguage, PublicAccount } from '../types/library';
 
 interface AccountSecurityCardProps {
   language: AppLanguage;
   username: string;
   email: string;
-  allAccounts: RegisteredAccount[];
+  allAccounts: PublicAccount[];
   currentAccountId: string;
   onUpdateCredentials: (payload: {
     newUsername: string;
     newPassword?: string;
-  }) => void;
+  }) => Promise<void> | void;
   onNotify?: (message: string) => void;
 }
 
@@ -46,6 +47,7 @@ export function AccountSecurityCard({
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showPass, setShowPass] = useState(false);
 
+  const [busy, setBusy] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
@@ -60,7 +62,7 @@ export function AccountSecurityCard({
     setOtpInput('');
   }, [email]);
 
-  const handleSendOtp = () => {
+  const handleSendOtp = async () => {
     setErrorMsg(null);
     setSuccessMsg(null);
 
@@ -74,26 +76,30 @@ export function AccountSecurityCard({
       return;
     }
 
-    if (trimmedEmail !== email.trim().toLowerCase()) {
-      setErrorMsg(
+    setBusy(true);
+    try {
+      const res = await apiSendAccountOtp(trimmedEmail);
+      setGeneratedOtp(res.previewCode);
+      setOtpInput('');
+      onNotify?.(
         isEn
-          ? 'The entered email does not match this account email. Update and save your profile email first if needed.'
-          : 'Email tidak cocok dengan email terdaftar pada akun ini. Simpan email baru di profil terlebih dahulu jika ingin menggantinya.'
+          ? `Verification code sent to ${res.email}: ${res.previewCode}`
+          : `Kode verifikasi dikirim ke ${res.email}: ${res.previewCode}`
       );
-      return;
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error
+          ? err.message
+          : isEn
+            ? 'Failed to send verification code.'
+            : 'Gagal mengirim kode verifikasi.'
+      );
+    } finally {
+      setBusy(false);
     }
-
-    const code = String(Math.floor(100000 + Math.random() * 900000));
-    setGeneratedOtp(code);
-    setOtpInput('');
-    onNotify?.(
-      isEn
-        ? `Verification code sent to ${email}: ${code}`
-        : `Kode verifikasi dikirim ke ${email}: ${code}`
-    );
   };
 
-  const handleVerifyOtp = () => {
+  const handleVerifyOtp = async () => {
     setErrorMsg(null);
     setSuccessMsg(null);
 
@@ -106,26 +112,31 @@ export function AccountSecurityCard({
       return;
     }
 
-    if (otpInput.trim() !== generatedOtp) {
-      setErrorMsg(
+    setBusy(true);
+    try {
+      await apiVerifyAccountOtp(otpInput.trim());
+      setIsEmailVerified(true);
+      setGeneratedOtp(null);
+      setOtpInput('');
+      setSuccessMsg(
         isEn
-          ? 'The verification code is incorrect.'
-          : 'Kode verifikasi 6 digit tidak sesuai.'
+          ? 'Email verified. You can now update your username and password.'
+          : 'Email terverifikasi. Anda sekarang dapat mengubah username dan kata sandi.'
       );
-      return;
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error
+          ? err.message
+          : isEn
+            ? 'The verification code is incorrect.'
+            : 'Kode verifikasi 6 digit tidak sesuai.'
+      );
+    } finally {
+      setBusy(false);
     }
-
-    setIsEmailVerified(true);
-    setGeneratedOtp(null);
-    setOtpInput('');
-    setSuccessMsg(
-      isEn
-        ? 'Email verified. You can now update your username and password.'
-        : 'Email terverifikasi. Anda sekarang dapat mengubah username dan kata sandi.'
-    );
   };
 
-  const handleSaveCredentials = (e: React.FormEvent) => {
+  const handleSaveCredentials = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
     setSuccessMsg(null);
@@ -192,19 +203,32 @@ export function AccountSecurityCard({
       return;
     }
 
-    onUpdateCredentials({
-      newUsername: cleanUsername,
-      newPassword: trimmedPass.length > 0 ? trimmedPass : undefined,
-    });
+    setBusy(true);
+    try {
+      await onUpdateCredentials({
+        newUsername: cleanUsername,
+        newPassword: trimmedPass.length > 0 ? trimmedPass : undefined,
+      });
 
-    setNewPassword('');
-    setConfirmPassword('');
-    setIsEmailVerified(false);
-    setSuccessMsg(
-      isEn
-        ? 'Account username and password changes saved successfully.'
-        : 'Perubahan username & kata sandi akun berhasil disimpan.'
-    );
+      setNewPassword('');
+      setConfirmPassword('');
+      setIsEmailVerified(false);
+      setSuccessMsg(
+        isEn
+          ? 'Account username and password changes saved successfully.'
+          : 'Perubahan username & kata sandi akun berhasil disimpan.'
+      );
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error
+          ? err.message
+          : isEn
+            ? 'Failed to update credentials.'
+            : 'Gagal memperbarui kredensial akun.'
+      );
+    } finally {
+      setBusy(false);
+    }
   };
 
   return (
@@ -294,8 +318,9 @@ export function AccountSecurityCard({
             />
             <button
               type="button"
+              disabled={busy}
               onClick={handleSendOtp}
-              className="inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs sm:text-sm font-medium text-[#FFFFFF] bg-[#7D3148] hover:bg-[#66263A] rounded-xl transition-colors whitespace-nowrap cursor-pointer"
+              className="inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs sm:text-sm font-medium text-[#FFFFFF] bg-[#7D3148] hover:bg-[#66263A] disabled:opacity-60 rounded-xl transition-colors whitespace-nowrap cursor-pointer"
             >
               <Send className="w-3.5 h-3.5" />
               <span>
@@ -337,8 +362,9 @@ export function AccountSecurityCard({
                 />
                 <button
                   type="button"
+                  disabled={busy}
                   onClick={handleVerifyOtp}
-                  className="inline-flex items-center justify-center gap-2 px-5 py-2.5 text-xs sm:text-sm font-semibold text-[#FFFFFF] bg-[#1E6B45] hover:bg-[#175536] rounded-xl transition-colors whitespace-nowrap cursor-pointer"
+                  className="inline-flex items-center justify-center gap-2 px-5 py-2.5 text-xs sm:text-sm font-semibold text-[#FFFFFF] bg-[#1E6B45] hover:bg-[#175536] disabled:opacity-60 rounded-xl transition-colors whitespace-nowrap cursor-pointer"
                 >
                   <MailCheck className="w-4 h-4" />
                   <span>{isEn ? 'Verify Email' : 'Verifikasi Email'}</span>
@@ -446,12 +472,18 @@ export function AccountSecurityCard({
           </p>
           <button
             type="submit"
-            disabled={!isEmailVerified}
+            disabled={!isEmailVerified || busy}
             className="inline-flex items-center justify-center gap-2 px-5 py-2.5 text-sm font-medium text-[#FFFFFF] bg-[#B5536E] hover:bg-[#9E435C] disabled:opacity-45 disabled:cursor-not-allowed rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
             <KeyRound className="w-4 h-4" />
             <span>
-              {isEn ? 'Save Account Changes' : 'Simpan Perubahan Akun'}
+              {busy
+                ? isEn
+                  ? 'Saving...'
+                  : 'Menyimpan...'
+                : isEn
+                  ? 'Save Account Changes'
+                  : 'Simpan Perubahan Akun'}
             </span>
           </button>
         </div>

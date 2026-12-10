@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { CheckCircle2, Clock, Plus, Search, UserCheck, X } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Clock, Plus, Search, Trash2, UserCheck, X } from 'lucide-react';
 import {
   AppLanguage,
   Book,
@@ -570,6 +570,7 @@ interface AdminMembersViewProps {
   members: MemberRecord[];
   onActivateMember: (memberId: string) => void;
   onSuspendMember: (memberId: string) => void;
+  onDeleteMember: (memberId: string) => Promise<void> | void;
   onAddMember: (name: string, email: string) => void;
 }
 
@@ -578,10 +579,13 @@ export function AdminMembersView({
   members,
   onActivateMember,
   onSuspendMember,
+  onDeleteMember,
   onAddMember,
 }: AdminMembersViewProps) {
   const isEn = language === 'en';
   const [addModalOpen, setAddModalOpen] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<MemberRecord | null>(null);
+  const [deleting, setDeleting] = useState(false);
   const [statusFilter, setStatusFilter] = useState<'semua' | MemberStatus>(
     'semua'
   );
@@ -695,7 +699,7 @@ export function AdminMembersView({
                     <p className="text-xs text-[#6E5A62]">{member.email}</p>
                   </div>
 
-                  <div className="flex items-center gap-2 shrink-0">
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
                     <button
                       type="button"
                       onClick={() => onActivateMember(member.id)}
@@ -710,6 +714,15 @@ export function AdminMembersView({
                       className="px-3 py-2 text-xs font-medium text-[#6E5A62] bg-[#FAF2F4] hover:bg-[#F3E2E8] border border-[#EEDCE2] rounded-xl cursor-pointer whitespace-nowrap"
                     >
                       {isEn ? 'Suspend' : 'Tangguhkan'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setDeleteTarget(member)}
+                      aria-label={isEn ? `Delete ${member.name}` : `Hapus ${member.name}`}
+                      className="inline-flex items-center gap-1 px-3 py-2 text-xs font-medium text-[#A62639] bg-[#FDE8EA] hover:bg-[#FAD6DA] rounded-xl cursor-pointer whitespace-nowrap"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      <span>{isEn ? 'Delete' : 'Hapus'}</span>
                     </button>
                   </div>
                 </div>
@@ -861,8 +874,33 @@ export function AdminMembersView({
                     </span>
                   </td>
                   <td className="py-3.5 px-5 text-right whitespace-nowrap">
-                    {member.status === 'menunggu_konfirmasi' ? (
-                      <div className="inline-flex items-center gap-2">
+                    <div className="inline-flex items-center gap-2">
+                      {member.status === 'menunggu_konfirmasi' ? (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => onActivateMember(member.id)}
+                            className="px-3 py-1.5 text-xs font-semibold text-[#FFFFFF] bg-[#B5536E] hover:bg-[#9E435C] rounded-lg cursor-pointer"
+                          >
+                            {isEn ? 'Activate' : 'Aktifkan'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => onSuspendMember(member.id)}
+                            className="px-2.5 py-1.5 text-xs font-medium text-[#5A474E] bg-[#FAF2F4] hover:bg-[#F3E2E8] border border-[#EEDCE2] rounded-lg cursor-pointer"
+                          >
+                            {isEn ? 'Suspend' : 'Tangguhkan'}
+                          </button>
+                        </>
+                      ) : member.status === 'aktif' ? (
+                        <button
+                          type="button"
+                          onClick={() => onSuspendMember(member.id)}
+                          className="px-3 py-1.5 text-xs font-medium text-[#5A474E] bg-[#FAF2F4] hover:bg-[#F3E2E8] border border-[#EEDCE2] rounded-lg cursor-pointer"
+                        >
+                          {isEn ? 'Suspend' : 'Tangguhkan'}
+                        </button>
+                      ) : (
                         <button
                           type="button"
                           onClick={() => onActivateMember(member.id)}
@@ -870,31 +908,17 @@ export function AdminMembersView({
                         >
                           {isEn ? 'Activate' : 'Aktifkan'}
                         </button>
-                        <button
-                          type="button"
-                          onClick={() => onSuspendMember(member.id)}
-                          className="px-2.5 py-1.5 text-xs font-medium text-[#5A474E] bg-[#FAF2F4] hover:bg-[#F3E2E8] border border-[#EEDCE2] rounded-lg cursor-pointer"
-                        >
-                          {isEn ? 'Suspend' : 'Tangguhkan'}
-                        </button>
-                      </div>
-                    ) : member.status === 'aktif' ? (
+                      )}
                       <button
                         type="button"
-                        onClick={() => onSuspendMember(member.id)}
-                        className="px-3 py-1.5 text-xs font-medium text-[#5A474E] bg-[#FAF2F4] hover:bg-[#F3E2E8] border border-[#EEDCE2] rounded-lg cursor-pointer"
+                        onClick={() => setDeleteTarget(member)}
+                        aria-label={isEn ? `Delete ${member.name}` : `Hapus ${member.name}`}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-[#A62639] bg-[#FDE8EA] hover:bg-[#FAD6DA] rounded-lg cursor-pointer"
                       >
-                        {isEn ? 'Suspend' : 'Tangguhkan'}
+                        <Trash2 className="w-3.5 h-3.5" />
+                        <span>{isEn ? 'Delete' : 'Hapus'}</span>
                       </button>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => onActivateMember(member.id)}
-                        className="px-3 py-1.5 text-xs font-semibold text-[#FFFFFF] bg-[#B5536E] hover:bg-[#9E435C] rounded-lg cursor-pointer"
-                      >
-                        {isEn ? 'Activate' : 'Aktifkan'}
-                      </button>
-                    )}
+                    </div>
                   </td>
                 </tr>
               ))
@@ -972,6 +996,115 @@ export function AdminMembersView({
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {deleteTarget && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#2D2226]/45 backdrop-blur-xs"
+          role="dialog"
+          aria-modal="true"
+          onClick={() => {
+            if (!deleting) setDeleteTarget(null);
+          }}
+        >
+          <div
+            className="w-full max-w-md bg-[#FFFFFF] border border-[#EEDCE2] rounded-2xl shadow-xl overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-6 py-4 border-b border-[#EEDCE2] flex items-center justify-between">
+              <div className="flex items-center gap-2 text-[#A62639]">
+                <AlertTriangle className="w-5 h-5 shrink-0" />
+                <h2 className="font-serif text-xl font-semibold text-[#2D2226]">
+                  {isEn ? 'Delete Member?' : 'Hapus Anggota?'}
+                </h2>
+              </div>
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={() => setDeleteTarget(null)}
+                aria-label={isEn ? 'Close' : 'Tutup'}
+                className="p-2 rounded-xl text-[#6E5A62] hover:bg-[#FAF2F4] cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-6 space-y-4">
+              <p className="text-sm text-[#4A3A40] leading-relaxed">
+                {isEn ? (
+                  <>
+                    Are you sure you want to permanently delete member{' '}
+                    <strong className="text-[#2D2226]">{deleteTarget.name}</strong>{' '}
+                    ({deleteTarget.memberCode})?
+                  </>
+                ) : (
+                  <>
+                    Apakah Anda yakin ingin menghapus anggota{' '}
+                    <strong className="text-[#2D2226]">{deleteTarget.name}</strong>{' '}
+                    ({deleteTarget.memberCode}) secara permanen?
+                  </>
+                )}
+              </p>
+
+              <div className="px-4 py-3 rounded-xl bg-[#FDF6ED] border border-[#F0D6B8] text-xs text-[#7A430F] space-y-1">
+                <p>
+                  {isEn
+                    ? `Email: ${deleteTarget.email}`
+                    : `Email: ${deleteTarget.email}`}
+                </p>
+                {deleteTarget.activeLoansCount > 0 ? (
+                  <p>
+                    {isEn
+                      ? `This member has ${deleteTarget.activeLoansCount} active loan(s). Deleting them will close those loans and restore book stock automatically.`
+                      : `Anggota ini memiliki ${deleteTarget.activeLoansCount} pinjaman aktif. Menghapus anggota akan menutup pinjaman tersebut dan mengembalikan stok buku otomatis.`}
+                  </p>
+                ) : (
+                  <p>
+                    {isEn
+                      ? 'Their account access, profile, loan records, and fines will be removed across all devices.'
+                      : 'Akses akun, profil, catatan pinjaman, dan denda anggota ini akan dihapus di seluruh perangkat.'}
+                  </p>
+                )}
+              </div>
+
+              <div className="flex justify-end gap-3 pt-1">
+                <button
+                  type="button"
+                  disabled={deleting}
+                  onClick={() => setDeleteTarget(null)}
+                  className="px-4 py-2 text-sm font-medium text-[#6E5A62] hover:bg-[#FAF2F4] rounded-xl cursor-pointer"
+                >
+                  {isEn ? 'Cancel' : 'Batal'}
+                </button>
+                <button
+                  type="button"
+                  disabled={deleting}
+                  onClick={async () => {
+                    setDeleting(true);
+                    try {
+                      await onDeleteMember(deleteTarget.id);
+                      setDeleteTarget(null);
+                    } finally {
+                      setDeleting(false);
+                    }
+                  }}
+                  className="inline-flex items-center gap-1.5 px-5 py-2 text-sm font-semibold text-[#FFFFFF] bg-[#A62639] hover:bg-[#8B1E2E] disabled:opacity-60 rounded-xl cursor-pointer"
+                >
+                  <Trash2 className="w-4 h-4" />
+                  <span>
+                    {deleting
+                      ? isEn
+                        ? 'Deleting...'
+                        : 'Menghapus...'
+                      : isEn
+                        ? 'Delete Member'
+                        : 'Ya, Hapus Anggota'}
+                  </span>
+                </button>
+              </div>
+            </div>
           </div>
         </div>
       )}

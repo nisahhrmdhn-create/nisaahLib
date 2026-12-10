@@ -17,12 +17,15 @@ import {
 import {
   AdminNavTab,
   AdminProfile,
+  AppLanguage,
   AppRole,
   UserNavTab,
   UserProfile,
 } from '../types/library';
+import { getAppCopy } from '../utils/i18n';
 
 interface SidebarProps {
+  language: AppLanguage;
   role: AppRole;
   userTab: UserNavTab;
   adminTab: AdminNavTab;
@@ -42,6 +45,7 @@ interface SidebarProps {
 }
 
 export function Sidebar({
+  language,
   role,
   userTab,
   adminTab,
@@ -59,39 +63,40 @@ export function Sidebar({
   onSelectAdminTab,
   onLogout,
 }: SidebarProps) {
+  const copy = getAppCopy(language);
   const userItems: {
     id: UserNavTab;
     label: string;
     icon: typeof BookOpen;
     count?: number;
   }[] = [
-    { id: 'katalog', label: 'Koleksi Buku', icon: BookOpen },
+    { id: 'katalog', label: copy.userNav.katalog, icon: BookOpen },
     {
       id: 'peminjaman',
-      label: 'Peminjaman Saya',
+      label: copy.userNav.peminjaman,
       icon: CalendarClock,
       count: activeUserLoansCount || undefined,
     },
     {
       id: 'denda',
-      label: 'Denda & Tagihan',
+      label: copy.userNav.denda,
       icon: Receipt,
       count: unpaidUserFinesCount || undefined,
     },
     {
       id: 'rak',
-      label: 'Buku Tersimpan',
+      label: copy.userNav.rak,
       icon: Bookmark,
       count: savedBooksCount || undefined,
     },
     {
       id: 'historis',
-      label: 'Historis Baca',
+      label: copy.userNav.historis,
       icon: History,
       count: historyCount || undefined,
     },
-    { id: 'profil', label: 'Profil Pengguna', icon: User },
-    { id: 'pengaturan', label: 'Pengaturan', icon: Settings },
+    { id: 'profil', label: copy.userNav.profil, icon: User },
+    { id: 'pengaturan', label: copy.userNav.pengaturan, icon: Settings },
   ];
 
   const adminItems: {
@@ -100,23 +105,23 @@ export function Sidebar({
     icon: typeof LayoutDashboard;
     count?: number;
   }[] = [
-    { id: 'ringkasan', label: 'Ringkasan Admin', icon: LayoutDashboard },
-    { id: 'buku', label: 'Kelola & Tambah Buku', icon: BookCopy },
+    { id: 'ringkasan', label: copy.adminNav.ringkasan, icon: LayoutDashboard },
+    { id: 'buku', label: copy.adminNav.buku, icon: BookCopy },
     {
       id: 'peminjaman',
-      label: 'Kelola Peminjaman',
+      label: copy.adminNav.peminjaman,
       icon: CalendarClock,
       count: pendingAdminLoansCount || undefined,
     },
     {
       id: 'denda',
-      label: 'Kelola Denda',
+      label: copy.adminNav.denda,
       icon: Receipt,
       count: unpaidAdminFinesCount || undefined,
     },
-    { id: 'anggota', label: 'Data Anggota', icon: Users },
-    { id: 'profil', label: 'Profil Admin', icon: UserCircle },
-    { id: 'pengaturan', label: 'Pengaturan Sistem', icon: Settings },
+    { id: 'anggota', label: copy.adminNav.anggota, icon: Users },
+    { id: 'profil', label: copy.adminNav.profil, icon: UserCircle },
+    { id: 'pengaturan', label: copy.adminNav.pengaturan, icon: Settings },
   ];
 
   const content = (
@@ -155,10 +160,12 @@ export function Sidebar({
           )}
           <div className="min-w-0">
             <p className="text-[11px] font-semibold tracking-wider uppercase text-[#783447] leading-tight">
-              {role === 'admin' ? 'Panel Admin' : 'Portal Pemustaka'}
+              {role === 'admin' ? copy.portalAdmin : copy.portalUser}
             </p>
             <p className="text-[11px] text-[#6E5A62] truncate">
-              {role === 'admin' ? 'Sesi Pustakawan Aktif' : 'Sesi Pengguna Aktif'}
+              {role === 'admin'
+                ? copy.sessionActiveAdmin
+                : copy.sessionActiveUser}
             </p>
           </div>
         </div>
@@ -290,7 +297,7 @@ export function Sidebar({
           className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 text-xs font-semibold text-[#783447] bg-[#FFFFFF] hover:bg-[#FDE8EA] border border-[#EEDCE2] rounded-xl transition-colors cursor-pointer"
         >
           <LogOut className="w-3.5 h-3.5" />
-          <span>Keluar Akun</span>
+          <span>{copy.logout}</span>
         </button>
       </div>
     </div>

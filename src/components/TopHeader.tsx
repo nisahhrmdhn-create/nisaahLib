@@ -1,7 +1,14 @@
 import { BookOpen, LogOut, Menu, Plus } from 'lucide-react';
-import { AdminNavTab, AppRole, UserNavTab } from '../types/library';
+import {
+  AdminNavTab,
+  AppLanguage,
+  AppRole,
+  UserNavTab,
+} from '../types/library';
+import { getAppCopy } from '../utils/i18n';
 
 interface TopHeaderProps {
+  language: AppLanguage;
   role: AppRole;
   userTab: UserNavTab;
   adminTab: AdminNavTab;
@@ -11,27 +18,8 @@ interface TopHeaderProps {
   onLogout: () => void;
 }
 
-const USER_LABELS: Record<UserNavTab, string> = {
-  katalog: 'Koleksi Buku Daring',
-  peminjaman: 'Peminjaman Saya',
-  denda: 'Denda & Pembayaran',
-  rak: 'Buku Tersimpan',
-  historis: 'Historis Baca',
-  profil: 'Profil Pengguna',
-  pengaturan: 'Pengaturan Akun',
-};
-
-const ADMIN_LABELS: Record<AdminNavTab, string> = {
-  ringkasan: 'Ringkasan Operasional',
-  buku: 'Kelola & Tambah Buku',
-  peminjaman: 'Kelola Peminjaman',
-  denda: 'Kelola Denda Anggota',
-  anggota: 'Data Anggota',
-  profil: 'Profil Admin',
-  pengaturan: 'Pengaturan Sistem',
-};
-
 export function TopHeader({
+  language,
   role,
   userTab,
   adminTab,
@@ -40,8 +28,9 @@ export function TopHeader({
   onPrimaryAction,
   onLogout,
 }: TopHeaderProps) {
+  const copy = getAppCopy(language);
   const sectionLabel =
-    role === 'user' ? USER_LABELS[userTab] : ADMIN_LABELS[adminTab];
+    role === 'user' ? copy.userNav[userTab] : copy.adminNav[adminTab];
 
   return (
     <header className="sticky top-0 z-30 h-16 bg-[#FDF9FA]/95 backdrop-blur-sm border-b border-[#EEDCE2] px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-4">
@@ -57,7 +46,7 @@ export function TopHeader({
 
         <div className="flex items-center gap-2 text-sm min-w-0">
           <span className="text-[#8C767F] hidden sm:inline whitespace-nowrap">
-            {role === 'user' ? 'Portal Pengguna' : 'Panel Admin'}
+            {role === 'user' ? copy.portalUser : copy.portalAdmin}
           </span>
           <span aria-hidden="true" className="text-[#C9B3BC] hidden sm:inline">
             /
@@ -77,9 +66,9 @@ export function TopHeader({
           >
             <BookOpen className="w-4 h-4" />
             <span className="hidden sm:inline">
-              {hasActiveReading ? 'Lanjutkan Baca' : 'Mulai Membaca'}
+              {hasActiveReading ? copy.readContinue : copy.readStart}
             </span>
-            <span className="sm:hidden">Baca</span>
+            <span className="sm:hidden">{copy.readShort}</span>
           </button>
         ) : (
           <button
@@ -88,16 +77,16 @@ export function TopHeader({
             className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-[#FFFFFF] bg-[#7D3148] hover:bg-[#66263A] rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
             <Plus className="w-4 h-4" />
-            <span className="hidden sm:inline">Tambah Buku</span>
-            <span className="sm:hidden">Tambah</span>
+            <span className="hidden sm:inline">{copy.addBook}</span>
+            <span className="sm:hidden">{copy.addShort}</span>
           </button>
         )}
 
         <button
           type="button"
           onClick={onLogout}
-          aria-label="Keluar dari akun"
-          title="Keluar"
+          aria-label={copy.logout}
+          title={copy.logout}
           className="inline-flex items-center justify-center w-9 h-9 rounded-xl border border-[#EEDCE2] bg-[#FFFFFF] text-[#6E5A62] hover:text-[#A62639] hover:bg-[#FDE8EA] transition-colors cursor-pointer"
         >
           <LogOut className="w-4 h-4" />

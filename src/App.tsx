@@ -28,6 +28,7 @@ import { BOOKS_CATALOG } from './data/books';
 import {
   INITIAL_ACCOUNTS,
   INITIAL_ADMIN_PROFILE,
+  INITIAL_APP_PREFERENCES,
   INITIAL_FINES,
   INITIAL_LIBRARY_POLICY,
   INITIAL_LOANS,
@@ -40,6 +41,7 @@ import {
 import {
   AdminNavTab,
   AdminProfile,
+  AppPreferences,
   AuthSession,
   Book,
   BookCategory,
@@ -62,6 +64,7 @@ const STORAGE_KEYS = {
   session: 'pn_auth_session_v3',
   accounts: 'pn_accounts_v3',
   rememberedId: 'pn_remembered_id_v3',
+  appPreferences: 'pn_app_preferences_v3',
   books: 'pn_books_v3',
   loans: 'pn_loans_v3',
   fines: 'pn_fines_v3',
@@ -102,6 +105,12 @@ export default function App() {
   );
   const [rememberedIdentifier, setRememberedIdentifier] = useState<string>(() =>
     readStorage<string>(STORAGE_KEYS.rememberedId, '')
+  );
+  const [appPreferences, setAppPreferences] = useState<AppPreferences>(() =>
+    readStorage<AppPreferences>(
+      STORAGE_KEYS.appPreferences,
+      INITIAL_APP_PREFERENCES
+    )
   );
   const [userTab, setUserTab] = useState<UserNavTab>('katalog');
   const [adminTab, setAdminTab] = useState<AdminNavTab>('ringkasan');
@@ -211,6 +220,22 @@ export default function App() {
     return () => clearTimeout(timer);
   }, [toastMessage]);
 
+  // Apply language, theme, and root font size globally
+  useEffect(() => {
+    document.documentElement.setAttribute(
+      'data-app-theme',
+      appPreferences.theme
+    );
+    document.documentElement.lang = appPreferences.language;
+    const fontSizePx =
+      appPreferences.fontSize === 'kecil'
+        ? '14px'
+        : appPreferences.fontSize === 'besar'
+          ? '18px'
+          : '16px';
+    document.documentElement.style.fontSize = fontSizePx;
+  }, [appPreferences]);
+
   // Persist states
   useEffect(() => {
     try {
@@ -225,6 +250,10 @@ export default function App() {
       window.localStorage.setItem(
         STORAGE_KEYS.rememberedId,
         JSON.stringify(rememberedIdentifier)
+      );
+      window.localStorage.setItem(
+        STORAGE_KEYS.appPreferences,
+        JSON.stringify(appPreferences)
       );
       window.localStorage.setItem(STORAGE_KEYS.books, JSON.stringify(books));
       window.localStorage.setItem(STORAGE_KEYS.loans, JSON.stringify(loans));
@@ -273,6 +302,7 @@ export default function App() {
     authSession,
     accounts,
     rememberedIdentifier,
+    appPreferences,
     books,
     loans,
     fines,
@@ -287,6 +317,15 @@ export default function App() {
     readingHistory,
     readerSettings,
   ]);
+
+  const activeAccount = useMemo(() => {
+    if (!authSession) return undefined;
+    return accounts.find(
+      (a) =>
+        a.role === authSession.role &&
+        a.username.toLowerCase() === authSession.username.toLowerCase()
+    );
+  }, [accounts, authSession]);
 
   // Derived data for current user
   const userLoans = useMemo(
@@ -783,12 +822,60 @@ export default function App() {
     showToast(`Anggota baru "${name}" berhasil didaftarkan.`);
   };
 
+  const handleUpdateAccountCredentials = ({
+    newUsername,
+    newPassword,
+  }: {
+    newUsername: string;
+    newPassword?: string;
+  }) => {
+    if (!authSession || !activeAccount) return;
+
+    const oldUsername = activeAccount.username;
+    setAccounts((prev) =>
+      prev.map((acc) =>
+        acc.id === activeAccount.id
+          ? {
+              ...acc,
+              username: newUsername,
+              password: newPassword ?? acc.password,
+            }
+          : acc
+      )
+    );
+
+    setAuthSession({
+      ...authSession,
+      username: newUsername,
+    });
+
+    if (rememberedIdentifier.toLowerCase() === oldUsername.toLowerCase()) {
+      setRememberedIdentifier(newUsername);
+    }
+
+    if (authSession.role === 'user') {
+      setUserProfile((prev) => {
+        const updated = { ...prev, username: newUsername };
+        setUserProfilesMap((mapPrev) => ({
+          ...mapPrev,
+          [updated.id]: updated,
+        }));
+        return updated;
+      });
+    } else {
+      setAdminProfile((prev) => ({ ...prev, username: newUsername }));
+    }
+
+    showToast('Username & kata sandi akun berhasil diperbarui.');
+  };
+
   const handleResetAllData = () => {
     Object.values(STORAGE_KEYS)
       .filter((k) => k !== STORAGE_KEYS.session)
       .forEach((k) => window.localStorage.removeItem(k));
     setAccounts(INITIAL_ACCOUNTS);
     setRememberedIdentifier('');
+    setAppPreferences(INITIAL_APP_PREFERENCES);
     setBooks(BOOKS_CATALOG);
     setLoans(INITIAL_LOANS);
     setFines(INITIAL_FINES);
@@ -839,6 +926,7 @@ export default function App() {
   return (
     <div className="min-h-screen flex bg-[#FDF9FA] text-[#2D2226]">
       <Sidebar
+        language={appPreferences.language}
         role={role}
         userTab={userTab}
         adminTab={adminTab}
@@ -869,6 +957,7 @@ export default function App() {
 
       <div className="flex-1 min-w-0 flex flex-col">
         <TopHeader
+          language={appPreferences.language}
           role={role}
           userTab={userTab}
           adminTab={adminTab}
@@ -953,9 +1042,11 @@ export default function App() {
 
               {userTab === 'profil' && (
                 <UserProfileView
+                  language={appPreferences.language}
                   profile={userProfile}
                   totalLoansCount={userLoans.length}
                   booksReadCount={Object.keys(progressMap).length}
+                  allAccounts={accounts}
                   onSaveProfile={(next) => {
                     setUserProfile(next);
                     setUserProfilesMap((prev) => ({
@@ -978,15 +1069,26 @@ export default function App() {
                     );
                     showToast('Profil anggota berhasil diperbarui.');
                   }}
+                  onUpdateCredentials={handleUpdateAccountCredentials}
+                  onNotify={showToast}
                 />
               )}
 
               {userTab === 'pengaturan' && (
                 <UserSettingsView
+                  appPreferences={appPreferences}
                   readerSettings={readerSettings}
                   notifications={userNotifications}
-                  onUpdateReaderSettings={setReaderSettings}
-                  onUpdateNotifications={setUserNotifications}
+                  profile={userProfile}
+                  allAccounts={accounts}
+                  onSavePreferences={(nextAppPrefs, nextReader, nextNotifs) => {
+                    setAppPreferences(nextAppPrefs);
+                    setReaderSettings(nextReader);
+                    setUserNotifications(nextNotifs);
+                    showToast('Pengaturan bahasa, tema, font, dan ruang baca disimpan.');
+                  }}
+                  onUpdateCredentials={handleUpdateAccountCredentials}
+                  onNotify={showToast}
                   onResetAllData={handleResetAllData}
                 />
               )}
@@ -1011,13 +1113,14 @@ export default function App() {
 
               {adminTab === 'buku' && (
                 <AdminBooksView
+                  language={appPreferences.language}
                   books={books}
                   addModalOpen={adminAddBookOpen}
                   onOpenAddModal={() => setAdminAddBookOpen(true)}
                   onCloseAddModal={() => setAdminAddBookOpen(false)}
                   onAddBook={(newBook) => {
                     setBooks((prev) => [newBook, ...prev]);
-                    showToast(`Buku "${newBook.title}" ditambahkan ke katalog.`);
+                    showToast(`Buku "${newBook.title}" ditambahkan ke koleksi.`);
                   }}
                   onUpdateBook={(updated) => {
                     setBooks((prev) =>
@@ -1027,7 +1130,10 @@ export default function App() {
                   }}
                   onDeleteBook={(bookId) => {
                     setBooks((prev) => prev.filter((b) => b.id !== bookId));
-                    showToast('Buku dihapus dari koleksi.');
+                    setBookmarkedIds((prev) =>
+                      prev.filter((id) => id !== bookId)
+                    );
+                    showToast('Koleksi buku berhasil dihapus.');
                   }}
                 />
               )}
@@ -1089,31 +1195,43 @@ export default function App() {
 
               {adminTab === 'profil' && (
                 <AdminProfileView
+                  language={appPreferences.language}
                   profile={adminProfile}
                   totalBooksCount={books.length}
                   totalLoansHandled={loans.length}
                   totalMembersCount={members.length}
+                  allAccounts={accounts}
+                  currentAccountId={activeAccount?.id ?? 'adm-rani-01'}
                   onSaveProfile={(next) => {
                     setAdminProfile(next);
                     setAccounts((prev) =>
                       prev.map((a) =>
-                        a.role === 'admin' && a.username === next.username
+                        a.id === (activeAccount?.id ?? 'adm-rani-01')
                           ? { ...a, name: next.name, email: next.email }
                           : a
                       )
                     );
                     showToast('Profil admin berhasil diperbarui.');
                   }}
+                  onUpdateCredentials={handleUpdateAccountCredentials}
+                  onNotify={showToast}
                 />
               )}
 
               {adminTab === 'pengaturan' && (
                 <AdminSettingsView
+                  appPreferences={appPreferences}
                   policy={libraryPolicy}
-                  onSavePolicy={(next) => {
-                    setLibraryPolicy(next);
-                    showToast('Kebijakan perpustakaan disimpan.');
+                  adminProfile={adminProfile}
+                  allAccounts={accounts}
+                  currentAccountId={activeAccount?.id ?? 'adm-rani-01'}
+                  onSaveSettings={(nextPolicy, nextAppPrefs) => {
+                    setLibraryPolicy(nextPolicy);
+                    setAppPreferences(nextAppPrefs);
+                    showToast('Pengaturan sistem, tema, bahasa & ukuran font disimpan.');
                   }}
+                  onUpdateCredentials={handleUpdateAccountCredentials}
+                  onNotify={showToast}
                   onResetAllData={handleResetAllData}
                 />
               )}

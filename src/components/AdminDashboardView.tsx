@@ -91,6 +91,14 @@ export function AdminDashboardView({
           </button>
           <button
             type="button"
+            onClick={() => onNavigateTab('buku')}
+            className="inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium text-[#2D2226] bg-[#FFFFFF] hover:bg-[#FAF2F4] border border-[#EEDCE2] rounded-xl cursor-pointer"
+          >
+            <BookCopy className="w-4 h-4 text-[#B5536E]" />
+            <span>Data Koleksi</span>
+          </button>
+          <button
+            type="button"
             onClick={() => onNavigateTab('peminjaman')}
             className="inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium text-[#2D2226] bg-[#FFFFFF] hover:bg-[#FAF2F4] border border-[#EEDCE2] rounded-xl cursor-pointer"
           >

@@ -12,6 +12,16 @@ export type ReaderTheme = 'hangat' | 'terang' | 'malam';
 export type ReaderFontSize = 'kecil' | 'sedang' | 'besar';
 export type ReaderFontFamily = 'serif' | 'sans';
 
+export type AppLanguage = 'id' | 'en';
+export type AppTheme = 'pink' | 'krem' | 'malam';
+export type AppFontSize = 'kecil' | 'sedang' | 'besar';
+
+export interface AppPreferences {
+  language: AppLanguage;
+  theme: AppTheme;
+  fontSize: AppFontSize;
+}
+
 export type AppRole = 'user' | 'admin';
 
 export interface AuthSession {

@@ -1,9 +1,18 @@
 import { useState } from 'react';
-import { Pencil, Plus, Search, Trash2, X } from 'lucide-react';
+import {
+  AlertTriangle,
+  BookCopy,
+  Pencil,
+  Plus,
+  Search,
+  Trash2,
+  X,
+} from 'lucide-react';
 import { BOOK_CATEGORIES } from '../data/books';
-import { Book, BookCategory } from '../types/library';
+import { AppLanguage, Book, BookCategory } from '../types/library';
 
 interface AdminBooksViewProps {
+  language?: AppLanguage;
   books: Book[];
   addModalOpen: boolean;
   onOpenAddModal: () => void;
@@ -18,6 +27,7 @@ const VALID_CATEGORIES = BOOK_CATEGORIES.filter(
 );
 
 export function AdminBooksView({
+  language = 'id',
   books,
   addModalOpen,
   onOpenAddModal,
@@ -26,30 +36,46 @@ export function AdminBooksView({
   onUpdateBook,
   onDeleteBook,
 }: AdminBooksViewProps) {
+  const isEn = language === 'en';
   const [query, setQuery] = useState('');
+  const [selectedCategory, setSelectedCategory] =
+    useState<BookCategory>('Semua');
   const [editingBook, setEditingBook] = useState<Book | null>(null);
+  const [deletingBook, setDeletingBook] = useState<Book | null>(null);
 
   const [title, setTitle] = useState('');
   const [subtitle, setSubtitle] = useState('');
   const [author, setAuthor] = useState('');
   const [category, setCategory] =
     useState<Exclude<BookCategory, 'Semua'>>('Esai & Budaya');
+  const [bookLanguage, setBookLanguage] = useState('Bahasa Indonesia');
+  const [publisher, setPublisher] = useState('Pustaka Nirmala Press');
   const [year, setYear] = useState(2026);
   const [pages, setPages] = useState(180);
   const [stock, setStock] = useState(4);
   const [isbn, setIsbn] = useState('978-623-8910-99-0');
   const [synopsis, setSynopsis] = useState('');
+  const [featuredQuote, setFeaturedQuote] = useState('');
+  const [chapterTitle, setChapterTitle] = useState('Pengantar Naskah');
   const [chapterContent, setChapterContent] = useState('');
 
   const filtered = books.filter((b) => {
+    if (selectedCategory !== 'Semua' && b.category !== selectedCategory) {
+      return false;
+    }
     const q = query.trim().toLowerCase();
     if (!q) return true;
     return (
       b.title.toLowerCase().includes(q) ||
       b.author.toLowerCase().includes(q) ||
-      b.catalogNumber.toLowerCase().includes(q)
+      b.catalogNumber.toLowerCase().includes(q) ||
+      b.isbn.toLowerCase().includes(q)
     );
   });
+
+  const totalStock = books.reduce((sum, b) => sum + b.stock, 0);
+  const totalAvailable = books.reduce((sum, b) => sum + b.availableStock, 0);
+  const totalBorrowed = Math.max(0, totalStock - totalAvailable);
 
   const openEditModal = (book: Book) => {
     setEditingBook(book);
@@ -57,11 +83,16 @@ export function AdminBooksView({
     setSubtitle(book.subtitle);
     setAuthor(book.author);
     setCategory(book.category);
+    setBookLanguage(book.language);
+    setPublisher(book.publisher);
     setYear(book.year);
     setPages(book.pages);
     setStock(book.stock);
     setIsbn(book.isbn);
     setSynopsis(book.synopsis);
+    setFeaturedQuote(book.featuredQuote);
+    setChapterTitle(book.chapters[0]?.title ?? 'Pengantar Naskah');
+    setChapterContent(book.chapters[0]?.paragraphs.join('\n\n') ?? '');
   };
 
   const resetForm = () => {
@@ -69,11 +100,15 @@ export function AdminBooksView({
     setSubtitle('');
     setAuthor('');
     setCategory('Esai & Budaya');
+    setBookLanguage('Bahasa Indonesia');
+    setPublisher('Pustaka Nirmala Press');
     setYear(2026);
     setPages(180);
     setStock(4);
     setIsbn('978-623-8910-99-0');
     setSynopsis('');
+    setFeaturedQuote('');
+    setChapterTitle('Pengantar Naskah');
     setChapterContent('');
   };
 
@@ -83,6 +118,11 @@ export function AdminBooksView({
       .toLowerCase()
       .replace(/[^a-z0-9]+/g, '-')
       .replace(/^-|-$/g, '')}-${Date.now().toString().slice(-4)}`;
+
+    const paragraphs = chapterContent
+      .split(/\n\s*\n/)
+      .map((p) => p.trim())
+      .filter(Boolean);
 
     const newBook: Book = {
       id: idSlug,
@@ -94,8 +134,8 @@ export function AdminBooksView({
       category,
       year: Number(year) || 2026,
       pages: Number(pages) || 160,
-      language: 'Bahasa Indonesia',
-      publisher: 'Pustaka Nirmala Press',
+      language: bookLanguage.trim() || 'Bahasa Indonesia',
+      publisher: publisher.trim() || 'Pustaka Nirmala Press',
       isbn: isbn.trim(),
       readCount: 1,
       readingMinutes: 10,
@@ -104,6 +144,7 @@ export function AdminBooksView({
       clothColor: '#F5E4EA',
       clothAccent: '#B5536E',
       featuredQuote:
+        featuredQuote.trim() ||
         synopsis.trim() ||
         'Setiap halaman yang dibuka adalah ruang baru untuk memahami dunia dengan lebih tenang.',
       synopsis:
@@ -113,12 +154,14 @@ export function AdminBooksView({
         {
           id: `${idSlug}-1`,
           number: 'Bab 01',
-          title: 'Pengantar Naskah',
+          title: chapterTitle.trim() || 'Pengantar Naskah',
           readingTimeMinutes: 4,
-          paragraphs: [
-            chapterContent.trim() ||
-              'Naskah ini merupakan koleksi terbaru yang tersedia untuk dibaca secara daring dan dipinjam oleh anggota Pustaka Nirmala.',
-          ],
+          paragraphs:
+            paragraphs.length > 0
+              ? paragraphs
+              : [
+                  'Naskah ini merupakan koleksi terbaru yang tersedia untuk dibaca secara daring dan dipinjam oleh anggota Pustaka Nirmala.',
+                ],
         },
       ],
     };
@@ -137,120 +180,278 @@ export function AdminBooksView({
     );
     const nextStock = Math.max(borrowedCount, Number(stock) || 1);
 
+    const updatedParagraphs = chapterContent
+      .split(/\n\s*\n/)
+      .map((p) => p.trim())
+      .filter(Boolean);
+
+    const updatedChapters =
+      editingBook.chapters.length > 0
+        ? editingBook.chapters.map((ch, idx) =>
+            idx === 0
+              ? {
+                  ...ch,
+                  title: chapterTitle.trim() || ch.title,
+                  paragraphs:
+                    updatedParagraphs.length > 0
+                      ? updatedParagraphs
+                      : ch.paragraphs,
+                }
+              : ch
+          )
+        : [
+            {
+              id: `${editingBook.id}-1`,
+              number: 'Bab 01',
+              title: chapterTitle.trim() || 'Pengantar Naskah',
+              readingTimeMinutes: 4,
+              paragraphs:
+                updatedParagraphs.length > 0
+                  ? updatedParagraphs
+                  : ['Naskah koleksi Pustaka Nirmala.'],
+            },
+          ];
+
     onUpdateBook({
       ...editingBook,
       title: title.trim(),
-      subtitle: subtitle.trim(),
+      subtitle: subtitle.trim() || editingBook.subtitle,
       author: author.trim(),
       category,
+      language: bookLanguage.trim() || editingBook.language,
+      publisher: publisher.trim() || editingBook.publisher,
       year: Number(year),
       pages: Number(pages),
       stock: nextStock,
       availableStock: Math.max(0, nextStock - borrowedCount),
       isbn: isbn.trim(),
       synopsis: synopsis.trim(),
+      featuredQuote: featuredQuote.trim() || editingBook.featuredQuote,
+      chapters: updatedChapters,
     });
     setEditingBook(null);
     resetForm();
+  };
+
+  const confirmDelete = () => {
+    if (!deletingBook) return;
+    onDeleteBook(deletingBook.id);
+    setDeletingBook(null);
   };
 
   const isModalVisible = addModalOpen || Boolean(editingBook);
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="relative flex-1 max-w-md">
-          <Search
-            aria-hidden="true"
-            className="w-4 h-4 text-[#8C767F] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
-          />
-          <input
-            type="search"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Cari kode katalog, judul, atau penulis..."
-            className="w-full pl-10 pr-4 py-2.5 text-sm bg-[#FFFFFF] border border-[#EEDCE2] rounded-xl text-[#2D2226] focus:outline-none focus:border-[#B5536E]"
-          />
+      {/* Collection Summary Strip */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="bg-[#FFFFFF] border border-[#EEDCE2] rounded-2xl p-4">
+          <p className="text-xs text-[#8C767F]">
+            {isEn ? 'Collection Titles' : 'Total Judul Koleksi'}
+          </p>
+          <p className="font-serif text-2xl font-semibold text-[#2D2226] tabular-nums mt-1">
+            {books.length} {isEn ? 'Titles' : 'Judul'}
+          </p>
         </div>
-
-        <button
-          type="button"
-          onClick={() => {
-            resetForm();
-            onOpenAddModal();
-          }}
-          className="inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-medium text-[#FFFFFF] bg-[#B5536E] hover:bg-[#9E435C] rounded-xl cursor-pointer whitespace-nowrap"
-        >
-          <Plus className="w-4 h-4" />
-          <span>Tambah Koleksi Baru</span>
-        </button>
+        <div className="bg-[#FFFFFF] border border-[#EEDCE2] rounded-2xl p-4">
+          <p className="text-xs text-[#8C767F]">
+            {isEn ? 'Total Copies' : 'Total Eksemplar'}
+          </p>
+          <p className="font-serif text-2xl font-semibold text-[#2D2226] tabular-nums mt-1">
+            {totalStock} {isEn ? 'Copies' : 'Eks'}
+          </p>
+        </div>
+        <div className="bg-[#FFFFFF] border border-[#EEDCE2] rounded-2xl p-4">
+          <p className="text-xs text-[#8C767F]">
+            {isEn ? 'Available Stock' : 'Stok Tersedia'}
+          </p>
+          <p className="font-serif text-2xl font-semibold text-[#1E6B45] tabular-nums mt-1">
+            {totalAvailable} {isEn ? 'Copies' : 'Eks'}
+          </p>
+        </div>
+        <div className="bg-[#FFFFFF] border border-[#EEDCE2] rounded-2xl p-4">
+          <p className="text-xs text-[#8C767F]">
+            {isEn ? 'On Loan' : 'Sedang Dipinjam'}
+          </p>
+          <p className="font-serif text-2xl font-semibold text-[#783447] tabular-nums mt-1">
+            {totalBorrowed} {isEn ? 'Copies' : 'Eks'}
+          </p>
+        </div>
       </div>
 
-      {/* Inventory Table */}
+      {/* Search + Category Filter + Add Button */}
+      <div className="space-y-3">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="relative flex-1 max-w-md">
+            <Search
+              aria-hidden="true"
+              className="w-4 h-4 text-[#8C767F] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+            />
+            <input
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder={
+                isEn
+                  ? 'Search catalog code, title, author, or ISBN...'
+                  : 'Cari kode katalog, judul, penulis, atau ISBN...'
+              }
+              className="w-full pl-10 pr-4 py-2.5 text-sm bg-[#FFFFFF] border border-[#EEDCE2] rounded-xl text-[#2D2226] focus:outline-none focus:border-[#B5536E]"
+            />
+          </div>
+
+          <button
+            type="button"
+            onClick={() => {
+              resetForm();
+              onOpenAddModal();
+            }}
+            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-medium text-[#FFFFFF] bg-[#B5536E] hover:bg-[#9E435C] rounded-xl cursor-pointer whitespace-nowrap shrink-0"
+          >
+            <Plus className="w-4 h-4" />
+            <span>
+              {isEn ? 'Add New Collection' : 'Tambah Koleksi Baru'}
+            </span>
+          </button>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          {BOOK_CATEGORIES.map((cat) => (
+            <button
+              key={cat}
+              type="button"
+              onClick={() => setSelectedCategory(cat)}
+              className={`px-3.5 py-1.5 text-xs font-medium rounded-xl border transition-colors whitespace-nowrap cursor-pointer ${
+                selectedCategory === cat
+                  ? 'bg-[#7D3148] text-[#FFFFFF] border-[#7D3148]'
+                  : 'bg-[#FFFFFF] text-[#6E5A62] border-[#EEDCE2] hover:bg-[#FAF2F4]'
+              }`}
+            >
+              {cat}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* Collection Data Table */}
       <div className="bg-[#FFFFFF] border border-[#EEDCE2] rounded-2xl overflow-x-auto">
-        <table className="w-full text-left border-collapse text-sm">
-          <thead>
-            <tr className="border-b border-[#EEDCE2] text-xs font-medium text-[#8C767F]">
-              <th className="py-3.5 px-5">Katalog</th>
-              <th className="py-3.5 px-5">Judul & Penulis</th>
-              <th className="py-3.5 px-5">Kategori</th>
-              <th className="py-3.5 px-5 text-right">Tahun</th>
-              <th className="py-3.5 px-5 text-right">Stok Tersedia</th>
-              <th className="py-3.5 px-5 text-right">Aksi</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-[#F4E6EB]">
-            {filtered.map((book) => (
-              <tr key={book.id} className="hover:bg-[#FDF9FA]">
-                <td className="py-3.5 px-5 font-mono text-xs text-[#6E5A62] tabular-nums whitespace-nowrap">
-                  {book.catalogNumber}
-                </td>
-                <td className="py-3.5 px-5">
-                  <p className="font-medium text-[#2D2226]">{book.title}</p>
-                  <p className="text-xs text-[#6E5A62]">{book.author}</p>
-                </td>
-                <td className="py-3.5 px-5 text-[#6E5A62] whitespace-nowrap">
-                  {book.category}
-                </td>
-                <td className="py-3.5 px-5 text-right text-[#6E5A62] tabular-nums">
-                  {book.year}
-                </td>
-                <td className="py-3.5 px-5 text-right font-mono tabular-nums whitespace-nowrap">
-                  <span
-                    className={
-                      book.availableStock === 0
-                        ? 'text-[#A62639] font-semibold'
-                        : 'text-[#1E6B45] font-medium'
-                    }
-                  >
-                    {book.availableStock}
-                  </span>
-                  <span className="text-[#8C767F]"> / {book.stock}</span>
-                </td>
-                <td className="py-3.5 px-5 text-right whitespace-nowrap">
-                  <div className="inline-flex items-center gap-1">
-                    <button
-                      type="button"
-                      onClick={() => openEditModal(book)}
-                      aria-label={`Ubah ${book.title}`}
-                      className="p-2 text-[#6E5A62] hover:text-[#2D2226] hover:bg-[#FAF2F4] rounded-lg cursor-pointer"
-                    >
-                      <Pencil className="w-4 h-4" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => onDeleteBook(book.id)}
-                      aria-label={`Hapus ${book.title}`}
-                      className="p-2 text-[#8C767F] hover:text-[#A62639] hover:bg-[#FDE8EA] rounded-lg cursor-pointer"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                  </div>
-                </td>
+        {filtered.length === 0 ? (
+          <div className="p-10 text-center space-y-2">
+            <BookCopy className="w-8 h-8 text-[#B5536E] mx-auto opacity-60" />
+            <p className="text-sm font-medium text-[#2D2226]">
+              {isEn
+                ? 'No collection items match your filter.'
+                : 'Tidak ada data koleksi yang sesuai pencarian.'}
+            </p>
+          </div>
+        ) : (
+          <table className="w-full text-left border-collapse text-sm">
+            <thead>
+              <tr className="border-b border-[#EEDCE2] text-xs font-medium text-[#8C767F]">
+                <th className="py-3.5 px-5">
+                  {isEn ? 'Catalog' : 'Katalog'}
+                </th>
+                <th className="py-3.5 px-5">
+                  {isEn ? 'Collection Title & Author' : 'Judul Koleksi & Penulis'}
+                </th>
+                <th className="py-3.5 px-5">
+                  {isEn ? 'Category' : 'Kategori'}
+                </th>
+                <th className="py-3.5 px-5">ISBN</th>
+                <th className="py-3.5 px-5 text-right">
+                  {isEn ? 'Year' : 'Tahun'}
+                </th>
+                <th className="py-3.5 px-5 text-right">
+                  {isEn ? 'Stock' : 'Stok'}
+                </th>
+                <th className="py-3.5 px-5 text-right">
+                  {isEn ? 'Actions' : 'Aksi'}
+                </th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody className="divide-y divide-[#F4E6EB]">
+              {filtered.map((book) => (
+                <tr key={book.id} className="hover:bg-[#FDF9FA]">
+                  <td className="py-3.5 px-5 font-mono text-xs text-[#6E5A62] tabular-nums whitespace-nowrap">
+                    {book.catalogNumber}
+                  </td>
+                  <td className="py-3.5 px-5">
+                    <div className="flex items-center gap-3 min-w-[200px]">
+                      {book.coverImage ? (
+                        <img
+                          src={book.coverImage}
+                          alt={book.title}
+                          className="w-9 h-12 rounded-lg object-cover border border-[#EEDCE2] shrink-0"
+                        />
+                      ) : (
+                        <div
+                          className="w-9 h-12 rounded-lg border border-[#EEDCE2] shrink-0 flex items-center justify-center font-serif text-xs font-semibold"
+                          style={{
+                            backgroundColor: book.clothColor,
+                            color: book.clothAccent,
+                          }}
+                        >
+                          {book.title.charAt(0)}
+                        </div>
+                      )}
+                      <div className="min-w-0">
+                        <p className="font-medium text-[#2D2226] truncate">
+                          {book.title}
+                        </p>
+                        <p className="text-xs text-[#6E5A62] truncate">
+                          {book.author} · {book.pages} hlm
+                        </p>
+                      </div>
+                    </div>
+                  </td>
+                  <td className="py-3.5 px-5 text-[#6E5A62] whitespace-nowrap">
+                    {book.category}
+                  </td>
+                  <td className="py-3.5 px-5 font-mono text-xs text-[#6E5A62] whitespace-nowrap">
+                    {book.isbn}
+                  </td>
+                  <td className="py-3.5 px-5 text-right text-[#6E5A62] tabular-nums">
+                    {book.year}
+                  </td>
+                  <td className="py-3.5 px-5 text-right font-mono tabular-nums whitespace-nowrap">
+                    <span
+                      className={
+                        book.availableStock === 0
+                          ? 'text-[#A62639] font-semibold'
+                          : 'text-[#1E6B45] font-medium'
+                      }
+                    >
+                      {book.availableStock}
+                    </span>
+                    <span className="text-[#8C767F]"> / {book.stock}</span>
+                  </td>
+                  <td className="py-3.5 px-5 text-right whitespace-nowrap">
+                    <div className="inline-flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => openEditModal(book)}
+                        aria-label={`Edit ${book.title}`}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-[#2D2226] bg-[#FAF2F4] hover:bg-[#F3E2E8] border border-[#EEDCE2] rounded-lg cursor-pointer"
+                      >
+                        <Pencil className="w-3.5 h-3.5" />
+                        <span>Edit</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setDeletingBook(book)}
+                        aria-label={`Hapus ${book.title}`}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-[#A62639] bg-[#FDE8EA] hover:bg-[#FAD6DA] rounded-lg cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        <span>{isEn ? 'Delete' : 'Hapus'}</span>
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
       </div>
 
       {/* Add / Edit Book Modal */}
@@ -265,12 +466,18 @@ export function AdminBooksView({
           }}
         >
           <div
-            className="w-full max-w-xl max-h-[90vh] overflow-y-auto bg-[#FFFFFF] border border-[#EEDCE2] rounded-2xl shadow-xl"
+            className="w-full max-w-2xl max-h-[90vh] overflow-y-auto bg-[#FFFFFF] border border-[#EEDCE2] rounded-2xl shadow-xl"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="px-6 py-4 border-b border-[#EEDCE2] flex items-center justify-between sticky top-0 bg-[#FFFFFF] z-10">
               <h2 className="font-serif text-2xl font-semibold text-[#2D2226]">
-                {editingBook ? 'Ubah Data Koleksi' : 'Tambah Buku Baru'}
+                {editingBook
+                  ? isEn
+                    ? 'Edit Collection Item'
+                    : 'Ubah Data Koleksi'
+                  : isEn
+                    ? 'Add New Collection'
+                    : 'Tambah Koleksi Baru'}
               </h2>
               <button
                 type="button"
@@ -289,24 +496,39 @@ export function AdminBooksView({
               onSubmit={editingBook ? handleSaveEditBook : handleSaveNewBook}
               className="p-6 space-y-4"
             >
-              <div>
-                <label className="block text-xs font-medium text-[#6E5A62] mb-1">
-                  Judul Buku
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={title}
-                  onChange={(e) => setTitle(e.target.value)}
-                  placeholder="Contoh: Bunga Rampai Aksara Kota"
-                  className="w-full px-3.5 py-2.5 text-sm bg-[#FDF9FA] border border-[#EEDCE2] rounded-xl focus:outline-none focus:border-[#B5536E]"
-                />
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-medium text-[#6E5A62] mb-1">
+                    {isEn ? 'Book Title' : 'Judul Buku'}
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={title}
+                    onChange={(e) => setTitle(e.target.value)}
+                    placeholder="Contoh: Bunga Rampai Aksara Kota"
+                    className="w-full px-3.5 py-2.5 text-sm bg-[#FDF9FA] border border-[#EEDCE2] rounded-xl focus:outline-none focus:border-[#B5536E]"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-[#6E5A62] mb-1">
+                    {isEn ? 'Subtitle' : 'Subjudul'}
+                  </label>
+                  <input
+                    type="text"
+                    value={subtitle}
+                    onChange={(e) => setSubtitle(e.target.value)}
+                    placeholder="Edisi Kurasi Perpustakaan"
+                    className="w-full px-3.5 py-2.5 text-sm bg-[#FDF9FA] border border-[#EEDCE2] rounded-xl focus:outline-none focus:border-[#B5536E]"
+                  />
+                </div>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-xs font-medium text-[#6E5A62] mb-1">
-                    Penulis
+                    {isEn ? 'Author' : 'Penulis'}
                   </label>
                   <input
                     type="text"
@@ -319,7 +541,7 @@ export function AdminBooksView({
                 </div>
                 <div>
                   <label className="block text-xs font-medium text-[#6E5A62] mb-1">
-                    Kategori
+                    {isEn ? 'Category' : 'Kategori'}
                   </label>
                   <select
                     value={category}
@@ -339,10 +561,46 @@ export function AdminBooksView({
                 </div>
               </div>
 
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label className="block text-xs font-medium text-[#6E5A62] mb-1">
+                    {isEn ? 'Publisher' : 'Penerbit'}
+                  </label>
+                  <input
+                    type="text"
+                    value={publisher}
+                    onChange={(e) => setPublisher(e.target.value)}
+                    className="w-full px-3 py-2 text-sm bg-[#FDF9FA] border border-[#EEDCE2] rounded-xl focus:outline-none focus:border-[#B5536E]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-[#6E5A62] mb-1">
+                    {isEn ? 'Language' : 'Bahasa Buku'}
+                  </label>
+                  <input
+                    type="text"
+                    value={bookLanguage}
+                    onChange={(e) => setBookLanguage(e.target.value)}
+                    className="w-full px-3 py-2 text-sm bg-[#FDF9FA] border border-[#EEDCE2] rounded-xl focus:outline-none focus:border-[#B5536E]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-[#6E5A62] mb-1">
+                    ISBN
+                  </label>
+                  <input
+                    type="text"
+                    value={isbn}
+                    onChange={(e) => setIsbn(e.target.value)}
+                    className="w-full px-3 py-2 text-sm font-mono bg-[#FDF9FA] border border-[#EEDCE2] rounded-xl focus:outline-none focus:border-[#B5536E]"
+                  />
+                </div>
+              </div>
+
               <div className="grid grid-cols-3 gap-3">
                 <div>
                   <label className="block text-xs font-medium text-[#6E5A62] mb-1">
-                    Tahun
+                    {isEn ? 'Year' : 'Tahun'}
                   </label>
                   <input
                     type="number"
@@ -354,7 +612,7 @@ export function AdminBooksView({
                 </div>
                 <div>
                   <label className="block text-xs font-medium text-[#6E5A62] mb-1">
-                    Halaman
+                    {isEn ? 'Pages' : 'Halaman'}
                   </label>
                   <input
                     type="number"
@@ -366,7 +624,7 @@ export function AdminBooksView({
                 </div>
                 <div>
                   <label className="block text-xs font-medium text-[#6E5A62] mb-1">
-                    Stok
+                    {isEn ? 'Total Stock' : 'Total Stok'}
                   </label>
                   <input
                     type="number"
@@ -381,7 +639,7 @@ export function AdminBooksView({
 
               <div>
                 <label className="block text-xs font-medium text-[#6E5A62] mb-1">
-                  Sinopsis Singkat
+                  {isEn ? 'Synopsis' : 'Sinopsis Singkat'}
                 </label>
                 <textarea
                   rows={2}
@@ -392,10 +650,36 @@ export function AdminBooksView({
                 />
               </div>
 
-              {!editingBook && (
+              <div>
+                <label className="block text-xs font-medium text-[#6E5A62] mb-1">
+                  {isEn ? 'Featured Quote' : 'Kutipan Pilihan'}
+                </label>
+                <input
+                  type="text"
+                  value={featuredQuote}
+                  onChange={(e) => setFeaturedQuote(e.target.value)}
+                  placeholder="Kutipan utama dari buku..."
+                  className="w-full px-3.5 py-2 text-sm bg-[#FDF9FA] border border-[#EEDCE2] rounded-xl focus:outline-none focus:border-[#B5536E]"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 pt-1 border-t border-[#F2E3E8]">
                 <div>
                   <label className="block text-xs font-medium text-[#6E5A62] mb-1">
-                    Paragraf Pembuka (Untuk Pembaca Daring)
+                    {isEn ? 'Chapter 01 Title' : 'Judul Bab 01'}
+                  </label>
+                  <input
+                    type="text"
+                    value={chapterTitle}
+                    onChange={(e) => setChapterTitle(e.target.value)}
+                    className="w-full px-3.5 py-2 text-sm bg-[#FDF9FA] border border-[#EEDCE2] rounded-xl focus:outline-none focus:border-[#B5536E]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-[#6E5A62] mb-1">
+                    {isEn
+                      ? 'Opening Chapter Content (For Online Reader)'
+                      : 'Isi Bab Pembuka (Untuk Pembaca Daring)'}
                   </label>
                   <textarea
                     rows={3}
@@ -405,7 +689,7 @@ export function AdminBooksView({
                     className="w-full px-3.5 py-2 text-sm bg-[#FDF9FA] border border-[#EEDCE2] rounded-xl focus:outline-none focus:border-[#B5536E]"
                   />
                 </div>
-              )}
+              </div>
 
               <div className="flex items-center justify-end gap-3 pt-2">
                 <button
@@ -416,16 +700,78 @@ export function AdminBooksView({
                   }}
                   className="px-4 py-2.5 text-sm font-medium text-[#6E5A62] hover:bg-[#FAF2F4] rounded-xl cursor-pointer"
                 >
-                  Batal
+                  {isEn ? 'Cancel' : 'Batal'}
                 </button>
                 <button
                   type="submit"
                   className="px-5 py-2.5 text-sm font-medium text-[#FFFFFF] bg-[#B5536E] hover:bg-[#9E435C] rounded-xl cursor-pointer"
                 >
-                  {editingBook ? 'Simpan Perubahan' : 'Tambahkan Buku'}
+                  {editingBook
+                    ? isEn
+                      ? 'Save Changes'
+                      : 'Simpan Perubahan'
+                    : isEn
+                      ? 'Add Book'
+                      : 'Tambahkan Buku'}
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Delete Confirmation Modal */}
+      {deletingBook && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#2D2226]/45 backdrop-blur-xs"
+          role="dialog"
+          aria-modal="true"
+          onClick={() => setDeletingBook(null)}
+        >
+          <div
+            className="w-full max-w-md bg-[#FFFFFF] border border-[#EEDCE2] rounded-2xl shadow-xl p-6 space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-xl bg-[#FDE8EA] text-[#A62639] flex items-center justify-center shrink-0">
+                <AlertTriangle className="w-5 h-5" />
+              </div>
+              <div>
+                <h3 className="font-serif text-xl font-semibold text-[#2D2226]">
+                  {isEn ? 'Delete Collection Item?' : 'Hapus Data Koleksi?'}
+                </h3>
+                <p className="text-xs text-[#6E5A62] mt-1">
+                  {isEn
+                    ? `Are you sure you want to remove "${deletingBook.title}" (${deletingBook.catalogNumber}) from the catalog?`
+                    : `Anda yakin ingin menghapus "${deletingBook.title}" (${deletingBook.catalogNumber}) dari katalog perpustakaan?`}
+                </p>
+              </div>
+            </div>
+
+            {deletingBook.stock > deletingBook.availableStock && (
+              <p className="text-xs text-[#A62639] bg-[#FDE8EA] px-3.5 py-2.5 rounded-xl">
+                {isEn
+                  ? `Note: ${deletingBook.stock - deletingBook.availableStock} copy/copies are currently borrowed.`
+                  : `Catatan: Saat ini ada ${deletingBook.stock - deletingBook.availableStock} eksemplar yang tercatat sedang dipinjam.`}
+              </p>
+            )}
+
+            <div className="flex items-center justify-end gap-2.5 pt-2">
+              <button
+                type="button"
+                onClick={() => setDeletingBook(null)}
+                className="px-4 py-2 text-sm font-medium text-[#6E5A62] hover:bg-[#FAF2F4] rounded-xl cursor-pointer"
+              >
+                {isEn ? 'Cancel' : 'Batal'}
+              </button>
+              <button
+                type="button"
+                onClick={confirmDelete}
+                className="px-4 py-2 text-sm font-semibold text-[#FFFFFF] bg-[#A62639] hover:bg-[#8E1E2F] rounded-xl cursor-pointer"
+              >
+                {isEn ? 'Yes, Delete' : 'Ya, Hapus Koleksi'}
+              </button>
+            </div>
           </div>
         </div>
       )}

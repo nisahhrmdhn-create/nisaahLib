@@ -1,5 +1,6 @@
 import {
   AdminProfile,
+  AppPreferences,
   FineRecord,
   LibraryPolicySettings,
   LoanRecord,
@@ -10,6 +11,12 @@ import {
   UserNotificationSettings,
   UserProfile,
 } from '../types/library';
+
+export const INITIAL_APP_PREFERENCES: AppPreferences = {
+  language: 'id',
+  theme: 'pink',
+  fontSize: 'sedang',
+};
 
 export const INITIAL_ACCOUNTS: RegisteredAccount[] = [
   {

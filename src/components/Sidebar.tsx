@@ -252,17 +252,25 @@ export function Sidebar({
           }}
           className="w-full flex items-center gap-3 p-2.5 rounded-xl bg-[#FFFFFF] border border-[#EEDCE2] hover:border-[#DFC2CC] transition-colors text-left cursor-pointer"
         >
-          <div
-            className={`w-9 h-9 rounded-lg font-serif font-semibold text-base flex items-center justify-center shrink-0 ${
-              role === 'admin'
-                ? 'bg-[#7D3148] text-[#FFFFFF]'
-                : 'bg-[#F5DCE4] text-[#7D3148]'
-            }`}
-          >
-            {(role === 'user' ? userProfile.name : adminProfile.name)
-              .charAt(0)
-              .toUpperCase()}
-          </div>
+          {(role === 'user' ? userProfile.avatarUrl : adminProfile.avatarUrl) ? (
+            <img
+              src={role === 'user' ? userProfile.avatarUrl : adminProfile.avatarUrl}
+              alt={role === 'user' ? userProfile.name : adminProfile.name}
+              className="w-9 h-9 rounded-lg object-cover shrink-0 border border-[#EEDCE2]"
+            />
+          ) : (
+            <div
+              className={`w-9 h-9 rounded-lg font-serif font-semibold text-base flex items-center justify-center shrink-0 ${
+                role === 'admin'
+                  ? 'bg-[#7D3148] text-[#FFFFFF]'
+                  : 'bg-[#F5DCE4] text-[#7D3148]'
+              }`}
+            >
+              {(role === 'user' ? userProfile.name : adminProfile.name)
+                .charAt(0)
+                .toUpperCase()}
+            </div>
+          )}
           <div className="min-w-0 flex-1">
             <p className="text-sm font-semibold text-[#2D2226] truncate">
               {role === 'user' ? userProfile.name : adminProfile.name}

@@ -26,6 +26,7 @@ import {
 import { UserShelfView } from './components/UserShelfView';
 import { BOOKS_CATALOG } from './data/books';
 import {
+  INITIAL_ACCOUNTS,
   INITIAL_ADMIN_PROFILE,
   INITIAL_FINES,
   INITIAL_LIBRARY_POLICY,
@@ -39,7 +40,6 @@ import {
 import {
   AdminNavTab,
   AdminProfile,
-  AppRole,
   AuthSession,
   Book,
   BookCategory,
@@ -50,6 +50,7 @@ import {
   ReaderSettings,
   ReadingHistoryLog,
   ReadingProgress,
+  RegisteredAccount,
   SortOption,
   UserNavTab,
   UserNotificationSettings,
@@ -59,11 +60,14 @@ import { addDaysIso, getDaysDifference, getTodayIso } from './utils/formatters';
 
 const STORAGE_KEYS = {
   session: 'pn_auth_session_v3',
+  accounts: 'pn_accounts_v3',
+  rememberedId: 'pn_remembered_id_v3',
   books: 'pn_books_v3',
   loans: 'pn_loans_v3',
   fines: 'pn_fines_v3',
   members: 'pn_members_v3',
   userProfile: 'pn_user_profile_v3',
+  userProfilesMap: 'pn_user_profiles_map_v3',
   adminProfile: 'pn_admin_profile_v3',
   userNotif: 'pn_user_notif_v3',
   policy: 'pn_policy_v3',
@@ -93,6 +97,12 @@ export default function App() {
   const [authSession, setAuthSession] = useState<AuthSession | null>(() =>
     readStorage<AuthSession | null>(STORAGE_KEYS.session, null)
   );
+  const [accounts, setAccounts] = useState<RegisteredAccount[]>(() =>
+    readStorage<RegisteredAccount[]>(STORAGE_KEYS.accounts, INITIAL_ACCOUNTS)
+  );
+  const [rememberedIdentifier, setRememberedIdentifier] = useState<string>(() =>
+    readStorage<string>(STORAGE_KEYS.rememberedId, '')
+  );
   const [userTab, setUserTab] = useState<UserNavTab>('katalog');
   const [adminTab, setAdminTab] = useState<AdminNavTab>('ringkasan');
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
@@ -109,6 +119,24 @@ export default function App() {
   const [members, setMembers] = useState<MemberRecord[]>(() =>
     readStorage<MemberRecord[]>(STORAGE_KEYS.members, INITIAL_MEMBERS)
   );
+  const [userProfilesMap, setUserProfilesMap] = useState<
+    Record<string, UserProfile>
+  >(() => {
+    const savedMap = readStorage<Record<string, UserProfile> | null>(
+      STORAGE_KEYS.userProfilesMap,
+      null
+    );
+    if (savedMap && savedMap[INITIAL_USER_PROFILE.id]) {
+      return savedMap;
+    }
+    const legacyProfile = readStorage<UserProfile>(
+      STORAGE_KEYS.userProfile,
+      INITIAL_USER_PROFILE
+    );
+    return {
+      [legacyProfile.id]: legacyProfile,
+    };
+  });
   const [userProfile, setUserProfile] = useState<UserProfile>(() =>
     readStorage<UserProfile>(STORAGE_KEYS.userProfile, INITIAL_USER_PROFILE)
   );
@@ -190,6 +218,14 @@ export default function App() {
         STORAGE_KEYS.session,
         JSON.stringify(authSession)
       );
+      window.localStorage.setItem(
+        STORAGE_KEYS.accounts,
+        JSON.stringify(accounts)
+      );
+      window.localStorage.setItem(
+        STORAGE_KEYS.rememberedId,
+        JSON.stringify(rememberedIdentifier)
+      );
       window.localStorage.setItem(STORAGE_KEYS.books, JSON.stringify(books));
       window.localStorage.setItem(STORAGE_KEYS.loans, JSON.stringify(loans));
       window.localStorage.setItem(STORAGE_KEYS.fines, JSON.stringify(fines));
@@ -197,6 +233,10 @@ export default function App() {
       window.localStorage.setItem(
         STORAGE_KEYS.userProfile,
         JSON.stringify(userProfile)
+      );
+      window.localStorage.setItem(
+        STORAGE_KEYS.userProfilesMap,
+        JSON.stringify(userProfilesMap)
       );
       window.localStorage.setItem(
         STORAGE_KEYS.adminProfile,
@@ -231,11 +271,14 @@ export default function App() {
     }
   }, [
     authSession,
+    accounts,
+    rememberedIdentifier,
     books,
     loans,
     fines,
     members,
     userProfile,
+    userProfilesMap,
     adminProfile,
     userNotifications,
     libraryPolicy,
@@ -298,18 +341,89 @@ export default function App() {
   }, [books, searchQuery, selectedCategory, sortBy]);
 
   // Auth Handlers
-  const handleLoginSuccess = (role: AppRole, username: string) => {
+  const handleRegisterAccount = (newAccount: RegisteredAccount) => {
+    setAccounts((prev) => [...prev, newAccount]);
+    const nextNumber = 170 + members.length;
+    const memberCode = `PN-MBR-${nextNumber}`;
+    const today = getTodayIso();
+
+    const newMember: MemberRecord = {
+      id: newAccount.id,
+      memberCode,
+      name: newAccount.name,
+      email: newAccount.email,
+      joinedAt: today,
+      status: 'aktif',
+      activeLoansCount: 0,
+    };
+
+    const newProfile: UserProfile = {
+      id: newAccount.id,
+      memberCode,
+      username: newAccount.username,
+      name: newAccount.name,
+      email: newAccount.email,
+      phone: '',
+      address: '',
+      joinedAt: today,
+      bio: 'Anggota perpustakaan digital Pustaka Nirmala.',
+      status: 'aktif',
+    };
+
+    setMembers((prev) => [newMember, ...prev]);
+    setUserProfilesMap((prev) => ({ ...prev, [newAccount.id]: newProfile }));
+    setUserProfile(newProfile);
+  };
+
+  const handleResetPassword = (accountId: string, newPassword: string) => {
+    setAccounts((prev) =>
+      prev.map((acc) =>
+        acc.id === accountId ? { ...acc, password: newPassword } : acc
+      )
+    );
+  };
+
+  const handleLoginSuccess = (
+    account: RegisteredAccount,
+    rememberMe: boolean
+  ) => {
+    setRememberedIdentifier(rememberMe ? account.username : '');
     setAuthSession({
-      role,
-      username,
+      role: account.role,
+      username: account.username,
       loggedInAt: new Date().toISOString(),
     });
-    if (role === 'admin') {
+
+    if (account.role === 'admin') {
       setAdminTab('ringkasan');
       showToast(`Selamat bertugas, ${adminProfile.name}.`);
     } else {
+      const existingProfile = userProfilesMap[account.id];
+      if (existingProfile) {
+        setUserProfile(existingProfile);
+      } else {
+        const matchedMember = members.find((m) => m.id === account.id);
+        const fallbackProfile: UserProfile = {
+          id: account.id,
+          memberCode:
+            matchedMember?.memberCode ?? `PN-MBR-${170 + members.length}`,
+          username: account.username,
+          name: account.name,
+          email: account.email,
+          phone: '',
+          address: '',
+          joinedAt: matchedMember?.joinedAt ?? getTodayIso(),
+          bio: 'Anggota perpustakaan digital Pustaka Nirmala.',
+          status: matchedMember?.status ?? 'aktif',
+        };
+        setUserProfilesMap((prev) => ({
+          ...prev,
+          [account.id]: fallbackProfile,
+        }));
+        setUserProfile(fallbackProfile);
+      }
       setUserTab('katalog');
-      showToast(`Selamat datang kembali, ${userProfile.name}.`);
+      showToast(`Selamat datang kembali, ${account.name}.`);
     }
   };
 
@@ -673,10 +787,13 @@ export default function App() {
     Object.values(STORAGE_KEYS)
       .filter((k) => k !== STORAGE_KEYS.session)
       .forEach((k) => window.localStorage.removeItem(k));
+    setAccounts(INITIAL_ACCOUNTS);
+    setRememberedIdentifier('');
     setBooks(BOOKS_CATALOG);
     setLoans(INITIAL_LOANS);
     setFines(INITIAL_FINES);
     setMembers(INITIAL_MEMBERS);
+    setUserProfilesMap({ [INITIAL_USER_PROFILE.id]: INITIAL_USER_PROFILE });
     setUserProfile(INITIAL_USER_PROFILE);
     setAdminProfile(INITIAL_ADMIN_PROFILE);
     setUserNotifications(INITIAL_USER_NOTIFICATIONS);
@@ -704,9 +821,13 @@ export default function App() {
 
   if (!authSession) {
     return (
-      <>
-        <LoginView onLoginSuccess={handleLoginSuccess} />
-      </>
+      <LoginView
+        accounts={accounts}
+        rememberedIdentifier={rememberedIdentifier}
+        onLoginSuccess={handleLoginSuccess}
+        onRegisterAccount={handleRegisterAccount}
+        onResetPassword={handleResetPassword}
+      />
     );
   }
 
@@ -837,11 +958,22 @@ export default function App() {
                   booksReadCount={Object.keys(progressMap).length}
                   onSaveProfile={(next) => {
                     setUserProfile(next);
+                    setUserProfilesMap((prev) => ({
+                      ...prev,
+                      [next.id]: next,
+                    }));
                     setMembers((prev) =>
                       prev.map((m) =>
                         m.id === next.id
                           ? { ...m, name: next.name, email: next.email }
                           : m
+                      )
+                    );
+                    setAccounts((prev) =>
+                      prev.map((a) =>
+                        a.id === next.id
+                          ? { ...a, name: next.name, email: next.email }
+                          : a
                       )
                     );
                     showToast('Profil anggota berhasil diperbarui.');
@@ -933,7 +1065,15 @@ export default function App() {
                         if (m.id !== memberId) return m;
                         const nextStatus =
                           m.status === 'aktif' ? 'ditangguhkan' : 'aktif';
-                        if (m.id === userProfile.id) {
+                        setUserProfilesMap((prevMap) => {
+                          const existing = prevMap[memberId];
+                          if (!existing) return prevMap;
+                          return {
+                            ...prevMap,
+                            [memberId]: { ...existing, status: nextStatus },
+                          };
+                        });
+                        if (memberId === userProfile.id) {
                           setUserProfile((up) => ({
                             ...up,
                             status: nextStatus,
@@ -955,6 +1095,13 @@ export default function App() {
                   totalMembersCount={members.length}
                   onSaveProfile={(next) => {
                     setAdminProfile(next);
+                    setAccounts((prev) =>
+                      prev.map((a) =>
+                        a.role === 'admin' && a.username === next.username
+                          ? { ...a, name: next.name, email: next.email }
+                          : a
+                      )
+                    );
                     showToast('Profil admin berhasil diperbarui.');
                   }}
                 />

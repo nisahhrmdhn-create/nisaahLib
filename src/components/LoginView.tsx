@@ -1,295 +1,548 @@
 import { useState } from 'react';
-import { Eye, EyeOff, Lock, ShieldCheck, User } from 'lucide-react';
-import { HERO_LIBRARY_IMAGE } from '../data/books';
-import { AppRole } from '../types/library';
+import {
+  ArrowLeft,
+  ArrowRight,
+  BookOpen,
+  CheckCircle2,
+  Eye,
+  EyeOff,
+  Lock,
+  Mail,
+  User,
+} from 'lucide-react';
+import { RegisteredAccount } from '../types/library';
 
 interface LoginViewProps {
-  onLoginSuccess: (role: AppRole, username: string) => void;
+  accounts: RegisteredAccount[];
+  rememberedIdentifier: string;
+  onLoginSuccess: (account: RegisteredAccount, rememberMe: boolean) => void;
+  onRegisterAccount: (account: RegisteredAccount) => void;
+  onResetPassword: (accountId: string, newPassword: string) => void;
 }
 
-export function LoginView({ onLoginSuccess }: LoginViewProps) {
-  const [selectedPortal, setSelectedPortal] = useState<AppRole>('user');
-  const [username, setUsername] = useState('');
+type AuthMode = 'login' | 'signup' | 'forgot';
+
+export function LoginView({
+  accounts,
+  rememberedIdentifier,
+  onLoginSuccess,
+  onRegisterAccount,
+  onResetPassword,
+}: LoginViewProps) {
+  const [mode, setMode] = useState<AuthMode>('login');
+
+  // Login fields
+  const [identifier, setIdentifier] = useState(rememberedIdentifier);
   const [password, setPassword] = useState('');
+  const [rememberMe, setRememberMe] = useState(Boolean(rememberedIdentifier));
   const [showPassword, setShowPassword] = useState(false);
+
+  // Sign up fields
+  const [regName, setRegName] = useState('');
+  const [regUsername, setRegUsername] = useState('');
+  const [regEmail, setRegEmail] = useState('');
+  const [regPassword, setRegPassword] = useState('');
+  const [regConfirmPassword, setRegConfirmPassword] = useState('');
+  const [showRegPassword, setShowRegPassword] = useState(false);
+
+  // Forgot password fields
+  const [forgotIdentifier, setForgotIdentifier] = useState('');
+  const [verifiedAccount, setVerifiedAccount] =
+    useState<RegisteredAccount | null>(null);
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmNewPassword, setConfirmNewPassword] = useState('');
+
+  // Feedback
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
-  const handlePortalSwitch = (role: AppRole) => {
-    setSelectedPortal(role);
+  const switchMode = (nextMode: AuthMode) => {
+    setMode(nextMode);
     setErrorMsg(null);
-  };
-
-  const handleQuickFill = (role: AppRole) => {
-    setSelectedPortal(role);
-    setErrorMsg(null);
-    if (role === 'admin') {
-      setUsername('pustakawan');
-      setPassword('pustakawan');
-    } else {
-      setUsername('pemustaka');
-      setPassword('pemustaka');
+    setSuccessMsg(null);
+    if (nextMode === 'forgot') {
+      setVerifiedAccount(null);
+      setForgotIdentifier('');
+      setNewPassword('');
+      setConfirmNewPassword('');
     }
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleLoginSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    setErrorMsg(null);
+    setSuccessMsg(null);
+
+    const cleanId = identifier.trim().toLowerCase();
+    const cleanPass = password.trim();
+
+    if (!cleanId || !cleanPass) {
+      setErrorMsg('Harap isi username atau email serta kata sandi Anda.');
+      return;
+    }
+
+    const matched = accounts.find(
+      (acc) =>
+        (acc.username.toLowerCase() === cleanId ||
+          acc.email.toLowerCase() === cleanId) &&
+        acc.password === cleanPass
+    );
+
+    if (!matched) {
+      setErrorMsg('Username, email, atau kata sandi tidak sesuai.');
+      return;
+    }
+
+    onLoginSuccess(matched, rememberMe);
+  };
+
+  const handleSignUpSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    setErrorMsg(null);
+    setSuccessMsg(null);
+
+    const cleanName = regName.trim();
+    const cleanUsername = regUsername.trim().toLowerCase().replace(/\s+/g, '');
+    const cleanEmail = regEmail.trim().toLowerCase();
+
+    if (!cleanName || !cleanUsername || !cleanEmail || !regPassword) {
+      setErrorMsg('Semua kolom pendaftaran wajib diisi.');
+      return;
+    }
+
+    if (cleanUsername.length < 4) {
+      setErrorMsg('Username minimal terdiri dari 4 karakter.');
+      return;
+    }
+
+    if (regPassword.length < 6) {
+      setErrorMsg('Kata sandi minimal 6 karakter.');
+      return;
+    }
+
+    if (regPassword !== regConfirmPassword) {
+      setErrorMsg('Konfirmasi kata sandi tidak cocok.');
+      return;
+    }
+
+    const exists = accounts.some(
+      (acc) =>
+        acc.username.toLowerCase() === cleanUsername ||
+        acc.email.toLowerCase() === cleanEmail
+    );
+
+    if (exists) {
+      setErrorMsg('Username atau email tersebut sudah terdaftar.');
+      return;
+    }
+
+    const newAccount: RegisteredAccount = {
+      id: `usr-${Date.now()}`,
+      role: 'user',
+      username: cleanUsername,
+      email: cleanEmail,
+      password: regPassword,
+      name: cleanName,
+    };
+
+    onRegisterAccount(newAccount);
+    setRegName('');
+    setRegUsername('');
+    setRegEmail('');
+    setRegPassword('');
+    setRegConfirmPassword('');
+    onLoginSuccess(newAccount, true);
+  };
+
+  const handleVerifyAccount = (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
 
-    const cleanUser = username.trim().toLowerCase();
-    const cleanPass = password.trim();
-
-    if (!cleanUser || !cleanPass) {
-      setErrorMsg('Harap masukkan username dan kata sandi terlebih dahulu.');
+    const cleanTarget = forgotIdentifier.trim().toLowerCase();
+    if (!cleanTarget) {
+      setErrorMsg('Masukkan username atau email yang terdaftar.');
       return;
     }
 
-    if (selectedPortal === 'admin') {
-      if (cleanUser === 'pustakawan' && cleanPass === 'pustakawan') {
-        onLoginSuccess('admin', 'pustakawan');
-        return;
-      }
-      if (cleanUser === 'pemustaka' && cleanPass === 'pemustaka') {
-        setErrorMsg(
-          'Akun ini terdaftar sebagai Pemustaka. Silakan pilih tab Portal Pengguna di atas.'
-        );
-        return;
-      }
-      setErrorMsg(
-        'Username atau kata sandi Admin tidak sesuai. Gunakan username dan kata sandi pustakawan.'
-      );
+    const found = accounts.find(
+      (acc) =>
+        acc.username.toLowerCase() === cleanTarget ||
+        acc.email.toLowerCase() === cleanTarget
+    );
+
+    if (!found) {
+      setErrorMsg('Akun dengan username atau email tersebut tidak ditemukan.');
       return;
     }
 
-    if (cleanUser === 'pemustaka' && cleanPass === 'pemustaka') {
-      onLoginSuccess('user', 'pemustaka');
+    setVerifiedAccount(found);
+  };
+
+  const handleConfirmResetPassword = (e: React.FormEvent) => {
+    e.preventDefault();
+    setErrorMsg(null);
+    if (!verifiedAccount) return;
+
+    if (newPassword.length < 6) {
+      setErrorMsg('Kata sandi baru minimal 6 karakter.');
       return;
     }
-    if (cleanUser === 'pustakawan' && cleanPass === 'pustakawan') {
-      setErrorMsg(
-        'Akun ini terdaftar sebagai Pustakawan. Silakan pilih tab Portal Admin di atas.'
-      );
+
+    if (newPassword !== confirmNewPassword) {
+      setErrorMsg('Konfirmasi kata sandi baru tidak cocok.');
       return;
     }
-    setErrorMsg(
-      'Username atau kata sandi Pengguna tidak sesuai. Gunakan username dan kata sandi pemustaka.'
+
+    onResetPassword(verifiedAccount.id, newPassword);
+    setIdentifier(verifiedAccount.username);
+    setPassword('');
+    setMode('login');
+    setVerifiedAccount(null);
+    setSuccessMsg(
+      'Kata sandi berhasil diperbarui. Silakan masuk dengan kata sandi baru Anda.'
     );
   };
 
   return (
-    <div className="min-h-screen bg-[#FDF9FA] text-[#2D2226] flex items-center justify-center p-4 sm:p-6 lg:p-10">
-      <div className="w-full max-w-5xl bg-[#FFFFFF] border border-[#EEDCE2] rounded-3xl shadow-[0_20px_50px_-20px_rgba(140,68,92,0.18)] overflow-hidden grid grid-cols-1 lg:grid-cols-12">
-        {/* Left Editorial Visual Panel */}
-        <div className="lg:col-span-6 bg-[#FAF2F4] p-7 sm:p-10 flex flex-col justify-between border-b lg:border-b-0 lg:border-r border-[#EEDCE2]">
-          <div>
-            <p className="font-serif text-3xl font-semibold tracking-tight text-[#2D2226]">
-              Pustaka Nirmala
-            </p>
-            <p className="text-xs font-medium tracking-widest uppercase text-[#9A5268] mt-1.5">
-              Sistem Perpustakaan Digital Terpadu
-            </p>
+    <div className="min-h-screen relative overflow-hidden bg-gradient-to-br from-[#FCF2F5] via-[#F8E5EC] to-[#F3D9E3] text-[#2D2226] flex items-center justify-center p-4 sm:p-6">
+      {/* Soft Pastel Ambient Aura */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute -top-24 -left-24 w-96 h-96 rounded-full bg-[#FFFFFF]/55 blur-3xl"
+      />
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute -bottom-24 -right-24 w-96 h-96 rounded-full bg-[#E8B7C8]/35 blur-3xl"
+      />
+
+      <div className="relative z-10 w-full max-w-[430px] bg-[#FFFFFF]/82 backdrop-blur-md border border-[#FFFFFF]/90 rounded-[28px] shadow-[0_24px_60px_-15px_rgba(140,68,92,0.18)] p-7 sm:p-10">
+        {/* Top Minimal Emblem & Brand */}
+        <div className="flex flex-col items-center text-center mb-7">
+          <div className="w-11 h-11 rounded-2xl bg-[#F9E6EC] border border-[#EED2DC] text-[#9E435C] flex items-center justify-center mb-4">
+            <BookOpen className="w-5 h-5" />
           </div>
 
-          <div className="my-7 overflow-hidden rounded-2xl border border-[#EEDCE2] bg-[#F5E4EA] aspect-[16/10] relative">
-            <img
-              src={HERO_LIBRARY_IMAGE}
-              alt="Ruang baca perpustakaan digital Pustaka Nirmala"
-              referrerPolicy="no-referrer"
-              className="h-full w-full object-cover"
-            />
-            <div
-              aria-hidden="true"
-              className="absolute inset-0 bg-gradient-to-t from-[#5C293A]/25 via-transparent to-transparent"
-            />
-          </div>
-
-          <div className="space-y-2">
-            <h1 className="font-serif text-2xl sm:text-3xl font-medium text-[#2D2226] leading-snug editorial-balance">
-              {selectedPortal === 'user'
-                ? 'Ruang Baca Koleksi, Pinjaman, dan Riwayat Literasi.'
-                : 'Panel Pengelolaan Sirkulasi, Koleksi, dan Layanan Anggota.'}
-            </h1>
-            <p className="text-sm text-[#6E5A62] leading-relaxed">
-              {selectedPortal === 'user'
-                ? 'Masuk sebagai pemustaka untuk membaca buku daring, menyimpan rak favorit, meminjam buku, dan memantau riwayat bacaan.'
-                : 'Masuk sebagai pustakawan untuk mengelola inventaris buku, menyetujui peminjaman, mencatat pengembalian, serta mengelola denda anggota.'}
-            </p>
-          </div>
+          <h1 className="font-serif text-3xl sm:text-[2.25rem] font-semibold tracking-tight text-[#2D2226] leading-tight">
+            {mode === 'login'
+              ? 'Selamat Datang'
+              : mode === 'signup'
+                ? 'Daftar Akun'
+                : 'Lupa Kata Sandi'}
+          </h1>
+          <p className="text-sm text-[#6E5A62] mt-1.5">
+            {mode === 'login'
+              ? 'Masuk untuk melanjutkan perjalanan membaca di Pustaka Nirmala'
+              : mode === 'signup'
+                ? 'Buat akun anggota untuk meminjam dan membaca buku daring'
+                : verifiedAccount
+                  ? `Atur ulang kata sandi untuk akun @${verifiedAccount.username}`
+                  : 'Masukkan username atau email yang terdaftar'}
+          </p>
         </div>
 
-        {/* Right Login Form Panel */}
-        <div className="lg:col-span-6 p-7 sm:p-10 lg:p-12 flex flex-col justify-center">
-          <div className="mb-7">
-            <p className="text-xs font-medium tracking-widest uppercase text-[#8C767F] mb-2">
-              Pilih Portal Akses
-            </p>
-            <div
-              role="tablist"
-              aria-label="Pilih portal masuk"
-              className="grid grid-cols-2 gap-1.5 p-1.5 bg-[#F6E9ED] rounded-2xl"
-            >
+        {errorMsg && (
+          <div
+            role="alert"
+            className="mb-5 px-4 py-3 text-xs sm:text-sm text-[#A62639] bg-[#FDE8EA] border border-[#F5C6CC] rounded-xl text-center"
+          >
+            {errorMsg}
+          </div>
+        )}
+
+        {successMsg && (
+          <div
+            role="status"
+            className="mb-5 px-4 py-3 text-xs sm:text-sm text-[#1E6B45] bg-[#E6F4EC] border border-[#C5E4D2] rounded-xl flex items-center gap-2"
+          >
+            <CheckCircle2 className="w-4 h-4 shrink-0" />
+            <span>{successMsg}</span>
+          </div>
+        )}
+
+        {/* LOGIN FORM */}
+        {mode === 'login' && (
+          <form onSubmit={handleLoginSubmit} className="space-y-4">
+            <div className="relative">
+              <Mail
+                aria-hidden="true"
+                className="w-4 h-4 text-[#8C767F] absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none"
+              />
+              <input
+                type="text"
+                autoComplete="username"
+                aria-label="Username atau Email"
+                value={identifier}
+                onChange={(e) => setIdentifier(e.target.value)}
+                placeholder="Username atau Email"
+                className="w-full pl-11 pr-4 py-3.5 text-sm bg-[#FAF4F6] border border-[#EEDCE2] rounded-2xl text-[#2D2226] placeholder:text-[#9A848D] focus:outline-none focus:bg-[#FFFFFF] focus:border-[#B5536E] focus:ring-1 focus:ring-[#B5536E] transition-colors"
+              />
+            </div>
+
+            <div className="relative">
+              <Lock
+                aria-hidden="true"
+                className="w-4 h-4 text-[#8C767F] absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none"
+              />
+              <input
+                type={showPassword ? 'text' : 'password'}
+                autoComplete="current-password"
+                aria-label="Kata Sandi"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="Kata Sandi"
+                className="w-full pl-11 pr-11 py-3.5 text-sm bg-[#FAF4F6] border border-[#EEDCE2] rounded-2xl text-[#2D2226] placeholder:text-[#9A848D] focus:outline-none focus:bg-[#FFFFFF] focus:border-[#B5536E] focus:ring-1 focus:ring-[#B5536E] transition-colors"
+              />
               <button
                 type="button"
-                role="tab"
-                aria-selected={selectedPortal === 'user'}
-                onClick={() => handlePortalSwitch('user')}
-                className={`inline-flex items-center justify-center gap-2 py-2.5 px-3 text-sm font-semibold rounded-xl transition-colors cursor-pointer ${
-                  selectedPortal === 'user'
-                    ? 'bg-[#FFFFFF] text-[#2D2226] shadow-xs'
-                    : 'text-[#6E5A62] hover:text-[#2D2226]'
-                }`}
+                onClick={() => setShowPassword((prev) => !prev)}
+                aria-label={
+                  showPassword ? 'Sembunyikan kata sandi' : 'Lihat kata sandi'
+                }
+                className="absolute right-3 top-1/2 -translate-y-1/2 p-1.5 text-[#8C767F] hover:text-[#2D2226] rounded-lg cursor-pointer"
               >
-                <User className="w-4 h-4 text-[#B5536E]" />
-                <span>Pengguna</span>
+                {showPassword ? (
+                  <EyeOff className="w-4 h-4" />
+                ) : (
+                  <Eye className="w-4 h-4" />
+                )}
               </button>
+            </div>
+
+            <div className="flex items-center justify-between text-xs pt-0.5 pb-1">
+              <label className="inline-flex items-center gap-2 text-[#6E5A62] cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={rememberMe}
+                  onChange={(e) => setRememberMe(e.target.checked)}
+                  className="w-4 h-4 accent-[#B5536E] rounded cursor-pointer"
+                />
+                <span>Ingat Saya</span>
+              </label>
 
               <button
                 type="button"
-                role="tab"
-                aria-selected={selectedPortal === 'admin'}
-                onClick={() => handlePortalSwitch('admin')}
-                className={`inline-flex items-center justify-center gap-2 py-2.5 px-3 text-sm font-semibold rounded-xl transition-colors cursor-pointer ${
-                  selectedPortal === 'admin'
-                    ? 'bg-[#FFFFFF] text-[#2D2226] shadow-xs'
-                    : 'text-[#6E5A62] hover:text-[#2D2226]'
-                }`}
+                onClick={() => switchMode('forgot')}
+                className="font-medium text-[#9E435C] hover:underline cursor-pointer"
               >
-                <ShieldCheck className="w-4 h-4 text-[#7D3148]" />
-                <span>Admin</span>
+                Lupa Kata Sandi?
               </button>
-            </div>
-          </div>
-
-          <div className="mb-6">
-            <h2 className="font-serif text-3xl font-semibold text-[#2D2226]">
-              {selectedPortal === 'user' ? 'Masuk Pemustaka' : 'Masuk Pustakawan'}
-            </h2>
-            <p className="text-sm text-[#6E5A62] mt-1">
-              {selectedPortal === 'user'
-                ? 'Gunakan akun pemustaka untuk mengakses layanan membaca dan peminjaman.'
-                : 'Gunakan akun pustakawan untuk membuka dasbor kendali perpustakaan.'}
-            </p>
-          </div>
-
-          {errorMsg && (
-            <div
-              role="alert"
-              className="mb-5 px-4 py-3 text-sm text-[#A62639] bg-[#FDE8EA] border border-[#F5C6CC] rounded-xl"
-            >
-              {errorMsg}
-            </div>
-          )}
-
-          <form onSubmit={handleSubmit} className="space-y-4">
-            <div>
-              <label
-                htmlFor="login-username"
-                className="block text-xs font-semibold tracking-wider uppercase text-[#6E5A62] mb-1.5"
-              >
-                Username
-              </label>
-              <div className="relative">
-                <User
-                  aria-hidden="true"
-                  className="w-4 h-4 text-[#8C767F] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
-                />
-                <input
-                  id="login-username"
-                  type="text"
-                  autoComplete="username"
-                  value={username}
-                  onChange={(e) => setUsername(e.target.value)}
-                  placeholder={
-                    selectedPortal === 'admin'
-                      ? 'Masukkan username pustakawan'
-                      : 'Masukkan username pemustaka'
-                  }
-                  className="w-full pl-10 pr-4 py-3 text-sm bg-[#FDF9FA] border border-[#EEDCE2] rounded-xl text-[#2D2226] placeholder:text-[#9A848D] focus:outline-none focus:border-[#B5536E] focus:ring-1 focus:ring-[#B5536E]"
-                />
-              </div>
-            </div>
-
-            <div>
-              <label
-                htmlFor="login-password"
-                className="block text-xs font-semibold tracking-wider uppercase text-[#6E5A62] mb-1.5"
-              >
-                Kata Sandi
-              </label>
-              <div className="relative">
-                <Lock
-                  aria-hidden="true"
-                  className="w-4 h-4 text-[#8C767F] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
-                />
-                <input
-                  id="login-password"
-                  type={showPassword ? 'text' : 'password'}
-                  autoComplete="current-password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Masukkan kata sandi"
-                  className="w-full pl-10 pr-11 py-3 text-sm bg-[#FDF9FA] border border-[#EEDCE2] rounded-xl text-[#2D2226] placeholder:text-[#9A848D] focus:outline-none focus:border-[#B5536E] focus:ring-1 focus:ring-[#B5536E]"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword((prev) => !prev)}
-                  aria-label={
-                    showPassword ? 'Sembunyikan kata sandi' : 'Lihat kata sandi'
-                  }
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1.5 text-[#8C767F] hover:text-[#2D2226] rounded-lg cursor-pointer"
-                >
-                  {showPassword ? (
-                    <EyeOff className="w-4 h-4" />
-                  ) : (
-                    <Eye className="w-4 h-4" />
-                  )}
-                </button>
-              </div>
             </div>
 
             <button
               type="submit"
-              className="w-full py-3 px-5 text-sm font-semibold text-[#FFFFFF] bg-[#B5536E] hover:bg-[#9E435C] rounded-xl transition-colors cursor-pointer"
+              className="w-full inline-flex items-center justify-center gap-2 py-3.5 px-5 text-sm font-semibold text-[#FFFFFF] bg-[#B5536E] hover:bg-[#9E435C] rounded-full shadow-sm transition-colors cursor-pointer"
             >
-              {selectedPortal === 'admin'
-                ? 'Masuk ke Panel Admin'
-                : 'Masuk ke Portal Pengguna'}
+              <span>Masuk</span>
+              <ArrowRight className="w-4 h-4" />
             </button>
-          </form>
 
-          {/* Demo Credentials Helper */}
-          <div className="mt-7 pt-6 border-t border-[#F2E3E8]">
-            <p className="text-xs font-medium text-[#8C767F] mb-3">
-              Akses Cepat Akun Demo:
-            </p>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <div className="pt-4 text-center text-xs text-[#6E5A62]">
+              Belum memiliki akun?{' '}
               <button
                 type="button"
-                onClick={() => handleQuickFill('user')}
-                className="text-left p-3 rounded-xl bg-[#FAF2F4] hover:bg-[#F4E2E8] border border-[#EEDCE2] transition-colors cursor-pointer"
+                onClick={() => switchMode('signup')}
+                className="font-semibold text-[#9E435C] hover:underline cursor-pointer"
               >
-                <p className="text-xs font-semibold text-[#2D2226]">
-                  Portal Pengguna
-                </p>
-                <p className="font-mono text-[11px] text-[#6E5A62] mt-0.5">
-                  pemustaka / pemustaka
-                </p>
+                Daftar
               </button>
+            </div>
+          </form>
+        )}
 
+        {/* SIGN UP FORM */}
+        {mode === 'signup' && (
+          <form onSubmit={handleSignUpSubmit} className="space-y-3.5">
+            <div className="relative">
+              <User
+                aria-hidden="true"
+                className="w-4 h-4 text-[#8C767F] absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none"
+              />
+              <input
+                type="text"
+                aria-label="Nama Lengkap"
+                value={regName}
+                onChange={(e) => setRegName(e.target.value)}
+                placeholder="Nama Lengkap"
+                className="w-full pl-11 pr-4 py-3 text-sm bg-[#FAF4F6] border border-[#EEDCE2] rounded-2xl text-[#2D2226] placeholder:text-[#9A848D] focus:outline-none focus:bg-[#FFFFFF] focus:border-[#B5536E]"
+              />
+            </div>
+
+            <div className="relative">
+              <User
+                aria-hidden="true"
+                className="w-4 h-4 text-[#8C767F] absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none"
+              />
+              <input
+                type="text"
+                aria-label="Username"
+                value={regUsername}
+                onChange={(e) => setRegUsername(e.target.value)}
+                placeholder="Username (tanpa spasi)"
+                className="w-full pl-11 pr-4 py-3 text-sm bg-[#FAF4F6] border border-[#EEDCE2] rounded-2xl text-[#2D2226] placeholder:text-[#9A848D] focus:outline-none focus:bg-[#FFFFFF] focus:border-[#B5536E]"
+              />
+            </div>
+
+            <div className="relative">
+              <Mail
+                aria-hidden="true"
+                className="w-4 h-4 text-[#8C767F] absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none"
+              />
+              <input
+                type="email"
+                aria-label="Alamat Email"
+                value={regEmail}
+                onChange={(e) => setRegEmail(e.target.value)}
+                placeholder="Alamat Email"
+                className="w-full pl-11 pr-4 py-3 text-sm bg-[#FAF4F6] border border-[#EEDCE2] rounded-2xl text-[#2D2226] placeholder:text-[#9A848D] focus:outline-none focus:bg-[#FFFFFF] focus:border-[#B5536E]"
+              />
+            </div>
+
+            <div className="relative">
+              <Lock
+                aria-hidden="true"
+                className="w-4 h-4 text-[#8C767F] absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none"
+              />
+              <input
+                type={showRegPassword ? 'text' : 'password'}
+                aria-label="Kata Sandi"
+                value={regPassword}
+                onChange={(e) => setRegPassword(e.target.value)}
+                placeholder="Kata Sandi (min. 6 karakter)"
+                className="w-full pl-11 pr-11 py-3 text-sm bg-[#FAF4F6] border border-[#EEDCE2] rounded-2xl text-[#2D2226] placeholder:text-[#9A848D] focus:outline-none focus:bg-[#FFFFFF] focus:border-[#B5536E]"
+              />
               <button
                 type="button"
-                onClick={() => handleQuickFill('admin')}
-                className="text-left p-3 rounded-xl bg-[#FAF2F4] hover:bg-[#F4E2E8] border border-[#EEDCE2] transition-colors cursor-pointer"
+                onClick={() => setShowRegPassword((prev) => !prev)}
+                aria-label={
+                  showRegPassword ? 'Sembunyikan sandi' : 'Lihat sandi'
+                }
+                className="absolute right-3 top-1/2 -translate-y-1/2 p-1.5 text-[#8C767F] hover:text-[#2D2226] rounded-lg cursor-pointer"
               >
-                <p className="text-xs font-semibold text-[#2D2226]">
-                  Portal Admin
-                </p>
-                <p className="font-mono text-[11px] text-[#6E5A62] mt-0.5">
-                  pustakawan / pustakawan
-                </p>
+                {showRegPassword ? (
+                  <EyeOff className="w-4 h-4" />
+                ) : (
+                  <Eye className="w-4 h-4" />
+                )}
+              </button>
+            </div>
+
+            <div className="relative">
+              <Lock
+                aria-hidden="true"
+                className="w-4 h-4 text-[#8C767F] absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none"
+              />
+              <input
+                type={showRegPassword ? 'text' : 'password'}
+                aria-label="Konfirmasi Kata Sandi"
+                value={regConfirmPassword}
+                onChange={(e) => setRegConfirmPassword(e.target.value)}
+                placeholder="Ulangi Kata Sandi"
+                className="w-full pl-11 pr-4 py-3 text-sm bg-[#FAF4F6] border border-[#EEDCE2] rounded-2xl text-[#2D2226] placeholder:text-[#9A848D] focus:outline-none focus:bg-[#FFFFFF] focus:border-[#B5536E]"
+              />
+            </div>
+
+            <button
+              type="submit"
+              className="w-full inline-flex items-center justify-center gap-2 py-3.5 px-5 mt-2 text-sm font-semibold text-[#FFFFFF] bg-[#B5536E] hover:bg-[#9E435C] rounded-full shadow-sm transition-colors cursor-pointer"
+            >
+              <span>Daftar Sekarang</span>
+              <ArrowRight className="w-4 h-4" />
+            </button>
+
+            <div className="pt-3 text-center text-xs text-[#6E5A62]">
+              Sudah punya akun?{' '}
+              <button
+                type="button"
+                onClick={() => switchMode('login')}
+                className="font-semibold text-[#9E435C] hover:underline cursor-pointer"
+              >
+                Masuk
+              </button>
+            </div>
+          </form>
+        )}
+
+        {/* FORGOT PASSWORD FORM */}
+        {mode === 'forgot' && (
+          <div className="space-y-4">
+            {!verifiedAccount ? (
+              <form onSubmit={handleVerifyAccount} className="space-y-4">
+                <div className="relative">
+                  <Mail
+                    aria-hidden="true"
+                    className="w-4 h-4 text-[#8C767F] absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none"
+                  />
+                  <input
+                    type="text"
+                    aria-label="Username atau Email Terdaftar"
+                    value={forgotIdentifier}
+                    onChange={(e) => setForgotIdentifier(e.target.value)}
+                    placeholder="Masukkan username atau email"
+                    className="w-full pl-11 pr-4 py-3.5 text-sm bg-[#FAF4F6] border border-[#EEDCE2] rounded-2xl text-[#2D2226] placeholder:text-[#9A848D] focus:outline-none focus:bg-[#FFFFFF] focus:border-[#B5536E]"
+                  />
+                </div>
+
+                <button
+                  type="submit"
+                  className="w-full inline-flex items-center justify-center gap-2 py-3.5 px-5 text-sm font-semibold text-[#FFFFFF] bg-[#B5536E] hover:bg-[#9E435C] rounded-full shadow-sm transition-colors cursor-pointer"
+                >
+                  <span>Lanjutkan</span>
+                  <ArrowRight className="w-4 h-4" />
+                </button>
+              </form>
+            ) : (
+              <form onSubmit={handleConfirmResetPassword} className="space-y-3.5">
+                <div className="relative">
+                  <Lock
+                    aria-hidden="true"
+                    className="w-4 h-4 text-[#8C767F] absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none"
+                  />
+                  <input
+                    type="password"
+                    aria-label="Kata Sandi Baru"
+                    value={newPassword}
+                    onChange={(e) => setNewPassword(e.target.value)}
+                    placeholder="Kata Sandi Baru (min. 6 karakter)"
+                    className="w-full pl-11 pr-4 py-3.5 text-sm bg-[#FAF4F6] border border-[#EEDCE2] rounded-2xl text-[#2D2226] placeholder:text-[#9A848D] focus:outline-none focus:bg-[#FFFFFF] focus:border-[#B5536E]"
+                  />
+                </div>
+
+                <div className="relative">
+                  <Lock
+                    aria-hidden="true"
+                    className="w-4 h-4 text-[#8C767F] absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none"
+                  />
+                  <input
+                    type="password"
+                    aria-label="Konfirmasi Kata Sandi Baru"
+                    value={confirmNewPassword}
+                    onChange={(e) => setConfirmNewPassword(e.target.value)}
+                    placeholder="Konfirmasi Kata Sandi Baru"
+                    className="w-full pl-11 pr-4 py-3.5 text-sm bg-[#FAF4F6] border border-[#EEDCE2] rounded-2xl text-[#2D2226] placeholder:text-[#9A848D] focus:outline-none focus:bg-[#FFFFFF] focus:border-[#B5536E]"
+                  />
+                </div>
+
+                <button
+                  type="submit"
+                  className="w-full inline-flex items-center justify-center gap-2 py-3.5 px-5 text-sm font-semibold text-[#FFFFFF] bg-[#B5536E] hover:bg-[#9E435C] rounded-full shadow-sm transition-colors cursor-pointer"
+                >
+                  <span>Simpan Kata Sandi Baru</span>
+                </button>
+              </form>
+            )}
+
+            <div className="pt-3 text-center">
+              <button
+                type="button"
+                onClick={() => switchMode('login')}
+                className="inline-flex items-center gap-1.5 text-xs font-medium text-[#6E5A62] hover:text-[#2D2226] cursor-pointer"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                <span>Kembali ke halaman masuk</span>
               </button>
             </div>
           </div>
-        </div>
+        )}
       </div>
     </div>
   );

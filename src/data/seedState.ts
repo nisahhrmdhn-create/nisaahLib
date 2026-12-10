@@ -6,9 +6,29 @@ import {
   MemberRecord,
   ReadingHistoryLog,
   ReadingProgress,
+  RegisteredAccount,
   UserNotificationSettings,
   UserProfile,
 } from '../types/library';
+
+export const INITIAL_ACCOUNTS: RegisteredAccount[] = [
+  {
+    id: 'usr-nisah-01',
+    role: 'user',
+    username: 'pemustaka',
+    email: 'nisahhrmdhn@gmail.com',
+    password: 'pemustaka',
+    name: 'Nisa Ramadhani',
+  },
+  {
+    id: 'adm-rani-01',
+    role: 'admin',
+    username: 'pustakawan',
+    email: 'pustakawan@pustakanirmala.id',
+    password: 'pustakawan',
+    name: 'Rani Puspitasari',
+  },
+];
 
 export const INITIAL_USER_PROFILE: UserProfile = {
   id: 'usr-nisah-01',

@@ -126,6 +126,15 @@ export interface FineRecord {
   paymentMethod?: string;
 }
 
+export interface RegisteredAccount {
+  id: string;
+  role: AppRole;
+  username: string;
+  email: string;
+  password: string;
+  name: string;
+}
+
 export interface UserProfile {
   id: string;
   memberCode: string;
@@ -137,6 +146,7 @@ export interface UserProfile {
   joinedAt: string;
   bio: string;
   status: 'aktif' | 'ditangguhkan';
+  avatarUrl?: string;
 }
 
 export interface AdminProfile {
@@ -150,6 +160,7 @@ export interface AdminProfile {
   shiftSchedule: string;
   joinedAt: string;
   bio: string;
+  avatarUrl?: string;
 }
 
 export interface MemberRecord {

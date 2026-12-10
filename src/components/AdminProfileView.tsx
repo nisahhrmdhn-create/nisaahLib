@@ -1,7 +1,8 @@
-import { useState } from 'react';
-import { Check, Save, ShieldCheck } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { Camera, Check, Save, ShieldCheck, Trash2 } from 'lucide-react';
 import { AdminProfile } from '../types/library';
 import { formatDateId } from '../utils/formatters';
+import { resizeAvatarFile } from '../utils/imageUpload';
 
 interface AdminProfileViewProps {
   profile: AdminProfile;
@@ -20,6 +21,36 @@ export function AdminProfileView({
 }: AdminProfileViewProps) {
   const [form, setForm] = useState<AdminProfile>(profile);
   const [savedFlag, setSavedFlag] = useState(false);
+  const [uploadError, setUploadError] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    setForm(profile);
+  }, [profile]);
+
+  const handleAvatarChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploadError(null);
+    try {
+      const dataUrl = await resizeAvatarFile(file);
+      const updated = { ...form, avatarUrl: dataUrl };
+      setForm(updated);
+      onSaveProfile(updated);
+    } catch (err) {
+      setUploadError(
+        err instanceof Error ? err.message : 'Gagal mengunggah foto profil.'
+      );
+    } finally {
+      e.target.value = '';
+    }
+  };
+
+  const handleRemoveAvatar = () => {
+    const updated = { ...form, avatarUrl: undefined };
+    setForm(updated);
+    onSaveProfile(updated);
+  };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -43,11 +74,30 @@ export function AdminProfileView({
             </span>
           </div>
 
-          <div className="flex items-center gap-4 mb-6">
-            <div className="w-14 h-14 rounded-2xl bg-[#7D3148] text-[#FFFFFF] font-serif text-2xl font-semibold flex items-center justify-center shrink-0">
-              {profile.name.charAt(0).toUpperCase()}
+          <div className="flex items-center gap-4 mb-5">
+            <div className="relative shrink-0">
+              {form.avatarUrl ? (
+                <img
+                  src={form.avatarUrl}
+                  alt={`Foto profil ${form.name}`}
+                  className="w-16 h-16 rounded-2xl object-cover border-2 border-[#FFFFFF] shadow-xs"
+                />
+              ) : (
+                <div className="w-16 h-16 rounded-2xl bg-[#7D3148] text-[#FFFFFF] font-serif text-2xl font-semibold flex items-center justify-center">
+                  {form.name.charAt(0).toUpperCase()}
+                </div>
+              )}
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                aria-label="Ubah foto profil admin"
+                className="absolute -bottom-1.5 -right-1.5 w-7 h-7 rounded-full bg-[#FFFFFF] border border-[#E2BAC8] text-[#783447] hover:bg-[#FAF2F4] flex items-center justify-center shadow-xs cursor-pointer"
+              >
+                <Camera className="w-3.5 h-3.5" />
+              </button>
             </div>
-            <div className="min-w-0">
+
+            <div className="min-w-0 flex-1">
               <p className="font-serif text-2xl font-semibold truncate">
                 {profile.name}
               </p>
@@ -56,6 +106,40 @@ export function AdminProfileView({
               </p>
             </div>
           </div>
+
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="image/png,image/jpeg,image/webp"
+            onChange={handleAvatarChange}
+            className="hidden"
+          />
+
+          <div className="flex flex-wrap items-center gap-2 mb-5">
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#783447] bg-[#FFFFFF]/85 hover:bg-[#FFFFFF] border border-[#E2BAC8] rounded-xl cursor-pointer"
+            >
+              <Camera className="w-3.5 h-3.5" />
+              <span>{form.avatarUrl ? 'Ganti Foto Profil' : 'Unggah Foto Profil'}</span>
+            </button>
+
+            {form.avatarUrl && (
+              <button
+                type="button"
+                onClick={handleRemoveAvatar}
+                className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium text-[#A62639] bg-[#FDE8EA]/80 hover:bg-[#FDE8EA] rounded-xl cursor-pointer"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>Hapus</span>
+              </button>
+            )}
+          </div>
+
+          {uploadError && (
+            <p className="text-xs text-[#A62639] mb-4">{uploadError}</p>
+          )}
 
           <div className="space-y-2 pt-4 border-t border-[#E2BAC8] text-xs">
             <div className="flex items-center justify-between">

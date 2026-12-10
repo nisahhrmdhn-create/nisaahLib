@@ -156,6 +156,9 @@ export interface UserProfile {
   phone: string;
   address: string;
   joinedAt: string;
+  registeredAt?: string;
+  verificationRequestedAt?: string;
+  verificationResendCount?: number;
   bio: string;
   status: MemberStatus;
   avatarUrl?: string;
@@ -182,6 +185,9 @@ export interface MemberRecord {
   name: string;
   email: string;
   joinedAt: string;
+  registeredAt?: string;
+  verificationRequestedAt?: string;
+  verificationResendCount?: number;
   status: MemberStatus;
   activeLoansCount: number;
 }

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { CheckCircle2, X } from 'lucide-react';
+import { CheckCircle2, UserCheck, X } from 'lucide-react';
 import { AdminBooksView } from './components/AdminBooksView';
 import { AdminDashboardView } from './components/AdminDashboardView';
 import {
@@ -283,73 +283,126 @@ export default function App() {
     document.documentElement.style.fontSize = fontSizePx;
   }, [appPreferences]);
 
-  // Keep active userProfile status synced with members registry
+  // Keep active userProfile status and verification fields synced with members registry
   useEffect(() => {
     const matchedMember = members.find((m) => m.id === userProfile.id);
-    if (matchedMember && matchedMember.status !== userProfile.status) {
-      setUserProfile((prev) => ({ ...prev, status: matchedMember.status }));
+    if (!matchedMember) return;
+    if (
+      matchedMember.status !== userProfile.status ||
+      matchedMember.verificationRequestedAt !==
+        userProfile.verificationRequestedAt ||
+      matchedMember.verificationResendCount !==
+        userProfile.verificationResendCount
+    ) {
+      setUserProfile((prev) => ({
+        ...prev,
+        status: matchedMember.status,
+        verificationRequestedAt:
+          matchedMember.verificationRequestedAt ?? prev.verificationRequestedAt,
+        verificationResendCount:
+          matchedMember.verificationResendCount ?? prev.verificationResendCount,
+      }));
     }
-  }, [members, userProfile.id, userProfile.status]);
+  }, [
+    members,
+    userProfile.id,
+    userProfile.status,
+    userProfile.verificationRequestedAt,
+    userProfile.verificationResendCount,
+  ]);
+
+  // Ensure every registered user account appears in the admin members registry
+  useEffect(() => {
+    const userAccounts = accounts.filter((a) => a.role === 'user');
+    const missing = userAccounts.filter(
+      (a) => !members.some((m) => m.id === a.id)
+    );
+    if (missing.length === 0) return;
+
+    const today = getTodayIso();
+    const nowIso = new Date().toISOString();
+    setMembers((prev) => {
+      const existingIds = new Set(prev.map((m) => m.id));
+      const additions: MemberRecord[] = missing
+        .filter((a) => !existingIds.has(a.id))
+        .map((a, idx) => {
+          const profile = userProfilesMap[a.id];
+          return {
+            id: a.id,
+            memberCode:
+              profile?.memberCode ?? `PN-MBR-${170 + prev.length + idx}`,
+            username: a.username,
+            name: a.name,
+            email: a.email,
+            joinedAt: profile?.joinedAt ?? today,
+            registeredAt: profile?.registeredAt ?? nowIso,
+            verificationRequestedAt:
+              profile?.verificationRequestedAt ?? nowIso,
+            verificationResendCount: profile?.verificationResendCount ?? 0,
+            status: profile?.status ?? 'menunggu_konfirmasi',
+            activeLoansCount: 0,
+          };
+        });
+      return additions.length > 0 ? [...additions, ...prev] : prev;
+    });
+  }, [accounts, members, userProfilesMap]);
+
+  // Cross-tab real-time sync so registrations & admin approvals reflect across open tabs
+  useEffect(() => {
+    const handleStorageSync = (e: StorageEvent) => {
+      if (!e.key || e.newValue === null) return;
+      try {
+        if (e.key === STORAGE_KEYS.accounts) {
+          setAccounts(JSON.parse(e.newValue) as RegisteredAccount[]);
+        } else if (e.key === STORAGE_KEYS.members) {
+          setMembers(JSON.parse(e.newValue) as MemberRecord[]);
+        } else if (e.key === STORAGE_KEYS.userProfilesMap) {
+          setUserProfilesMap(
+            JSON.parse(e.newValue) as Record<string, UserProfile>
+          );
+        } else if (e.key === STORAGE_KEYS.loans) {
+          setLoans(JSON.parse(e.newValue) as LoanRecord[]);
+        } else if (e.key === STORAGE_KEYS.fines) {
+          setFines(JSON.parse(e.newValue) as FineRecord[]);
+        } else if (e.key === STORAGE_KEYS.books) {
+          setBooks(JSON.parse(e.newValue) as Book[]);
+        }
+      } catch {
+        // Ignore malformed storage payload
+      }
+    };
+
+    window.addEventListener('storage', handleStorageSync);
+    return () => window.removeEventListener('storage', handleStorageSync);
+  }, []);
 
   // Persist states
   useEffect(() => {
     try {
-      window.localStorage.setItem(
-        STORAGE_KEYS.session,
-        JSON.stringify(authSession)
-      );
-      window.localStorage.setItem(
-        STORAGE_KEYS.accounts,
-        JSON.stringify(accounts)
-      );
-      window.localStorage.setItem(
-        STORAGE_KEYS.rememberedId,
-        JSON.stringify(rememberedIdentifier)
-      );
-      window.localStorage.setItem(
-        STORAGE_KEYS.appPreferencesMap,
-        JSON.stringify(appPreferencesMap)
-      );
-      window.localStorage.setItem(STORAGE_KEYS.books, JSON.stringify(books));
-      window.localStorage.setItem(STORAGE_KEYS.loans, JSON.stringify(loans));
-      window.localStorage.setItem(STORAGE_KEYS.fines, JSON.stringify(fines));
-      window.localStorage.setItem(STORAGE_KEYS.members, JSON.stringify(members));
-      window.localStorage.setItem(
-        STORAGE_KEYS.userProfile,
-        JSON.stringify(userProfile)
-      );
-      window.localStorage.setItem(
-        STORAGE_KEYS.userProfilesMap,
-        JSON.stringify(userProfilesMap)
-      );
-      window.localStorage.setItem(
-        STORAGE_KEYS.adminProfile,
-        JSON.stringify(adminProfile)
-      );
-      window.localStorage.setItem(
-        STORAGE_KEYS.userNotifMap,
-        JSON.stringify(userNotificationsByUser)
-      );
-      window.localStorage.setItem(
-        STORAGE_KEYS.policy,
-        JSON.stringify(libraryPolicy)
-      );
-      window.localStorage.setItem(
-        STORAGE_KEYS.bookmarksMap,
-        JSON.stringify(bookmarksByUser)
-      );
-      window.localStorage.setItem(
-        STORAGE_KEYS.progressMapByUser,
-        JSON.stringify(progressByUser)
-      );
-      window.localStorage.setItem(
-        STORAGE_KEYS.historyMapByUser,
-        JSON.stringify(historyByUser)
-      );
-      window.localStorage.setItem(
-        STORAGE_KEYS.readerSettingsMap,
-        JSON.stringify(readerSettingsByUser)
-      );
+      const writeIfChanged = (key: string, value: unknown) => {
+        const serialized = JSON.stringify(value);
+        if (window.localStorage.getItem(key) !== serialized) {
+          window.localStorage.setItem(key, serialized);
+        }
+      };
+
+      writeIfChanged(STORAGE_KEYS.session, authSession);
+      writeIfChanged(STORAGE_KEYS.accounts, accounts);
+      writeIfChanged(STORAGE_KEYS.rememberedId, rememberedIdentifier);
+      writeIfChanged(STORAGE_KEYS.appPreferencesMap, appPreferencesMap);
+      writeIfChanged(STORAGE_KEYS.books, books);
+      writeIfChanged(STORAGE_KEYS.loans, loans);
+      writeIfChanged(STORAGE_KEYS.fines, fines);
+      writeIfChanged(STORAGE_KEYS.members, members);
+      writeIfChanged(STORAGE_KEYS.userProfile, userProfile);
+      writeIfChanged(STORAGE_KEYS.userProfilesMap, userProfilesMap);
+      writeIfChanged(STORAGE_KEYS.adminProfile, adminProfile);
+      writeIfChanged(STORAGE_KEYS.userNotifMap, userNotificationsByUser);
+      writeIfChanged(STORAGE_KEYS.policy, libraryPolicy);
+      writeIfChanged(STORAGE_KEYS.bookmarksMap, bookmarksByUser);
+      writeIfChanged(STORAGE_KEYS.progressMapByUser, progressByUser);
+      writeIfChanged(STORAGE_KEYS.historyMapByUser, historyByUser);
+      writeIfChanged(STORAGE_KEYS.readerSettingsMap, readerSettingsByUser);
     } catch {
       // Ignore storage quota errors
     }
@@ -426,7 +479,16 @@ export default function App() {
   }, [books, searchQuery, selectedCategory, sortBy]);
 
   const pendingMembers = useMemo(
-    () => members.filter((m) => m.status === 'menunggu_konfirmasi'),
+    () =>
+      members
+        .filter((m) => m.status === 'menunggu_konfirmasi')
+        .sort((a, b) => {
+          const timeA =
+            a.verificationRequestedAt ?? a.registeredAt ?? a.joinedAt;
+          const timeB =
+            b.verificationRequestedAt ?? b.registeredAt ?? b.joinedAt;
+          return timeB.localeCompare(timeA);
+        }),
     [members]
   );
 
@@ -436,6 +498,7 @@ export default function App() {
     const nextNumber = 170 + members.length;
     const memberCode = `PN-MBR-${nextNumber}`;
     const today = getTodayIso();
+    const nowIso = new Date().toISOString();
 
     const newMember: MemberRecord = {
       id: newAccount.id,
@@ -444,6 +507,9 @@ export default function App() {
       name: newAccount.name,
       email: newAccount.email,
       joinedAt: today,
+      registeredAt: nowIso,
+      verificationRequestedAt: nowIso,
+      verificationResendCount: 0,
       status: 'menunggu_konfirmasi',
       activeLoansCount: 0,
     };
@@ -457,6 +523,9 @@ export default function App() {
       phone: '',
       address: '',
       joinedAt: today,
+      registeredAt: nowIso,
+      verificationRequestedAt: nowIso,
+      verificationResendCount: 0,
       bio: 'Anggota perpustakaan digital Pustaka Nirmala.',
       status: 'menunggu_konfirmasi',
     };
@@ -1012,6 +1081,49 @@ export default function App() {
     }
   };
 
+  const handleResendVerification = () => {
+    if (userProfile.status !== 'menunggu_konfirmasi') return;
+    const nowIso = new Date().toISOString();
+    const nextCount = (userProfile.verificationResendCount ?? 0) + 1;
+
+    setUserProfile((prev) => ({
+      ...prev,
+      verificationRequestedAt: nowIso,
+      verificationResendCount: nextCount,
+    }));
+
+    setUserProfilesMap((prev) => {
+      const existing = prev[userProfile.id];
+      if (!existing) return prev;
+      return {
+        ...prev,
+        [userProfile.id]: {
+          ...existing,
+          verificationRequestedAt: nowIso,
+          verificationResendCount: nextCount,
+        },
+      };
+    });
+
+    setMembers((prev) =>
+      prev.map((m) =>
+        m.id === userProfile.id
+          ? {
+              ...m,
+              verificationRequestedAt: nowIso,
+              verificationResendCount: nextCount,
+            }
+          : m
+      )
+    );
+
+    showToast(
+      isEn
+        ? 'Verification resend request has been sent to the admin.'
+        : 'Permintaan ulang verifikasi telah dikirim ke admin.'
+    );
+  };
+
   const handleAddMemberAdmin = (name: string, email: string) => {
     const nextNumber = 170 + members.length;
     const newMember: MemberRecord = {
@@ -1216,6 +1328,7 @@ export default function App() {
                   onBorrowBook={(b) => setBorrowBook(b)}
                   onNavigateLoans={() => setUserTab('peminjaman')}
                   onNavigateFines={() => setUserTab('denda')}
+                  onResendVerification={handleResendVerification}
                 />
               )}
 
@@ -1223,6 +1336,12 @@ export default function App() {
                 <UserLoansView
                   language={appPreferences.language}
                   accountStatus={userProfile.status}
+                  verificationRequestedAt={
+                    userProfile.verificationRequestedAt ??
+                    userProfile.registeredAt
+                  }
+                  joinedAt={userProfile.joinedAt}
+                  verificationResendCount={userProfile.verificationResendCount}
                   loans={userLoans}
                   books={books}
                   policy={libraryPolicy}
@@ -1230,6 +1349,7 @@ export default function App() {
                   onReturnLoan={handleReturnLoan}
                   onReadBook={(b) => openBookInReader(b)}
                   onBrowseCatalog={() => setUserTab('katalog')}
+                  onResendVerification={handleResendVerification}
                 />
               )}
 
@@ -1309,6 +1429,7 @@ export default function App() {
                   }}
                   onUpdateCredentials={handleUpdateAccountCredentials}
                   onNotify={showToast}
+                  onResendVerification={handleResendVerification}
                 />
               )}
 
@@ -1348,6 +1469,57 @@ export default function App() {
             </>
           ) : (
             <>
+              {pendingMembers.length > 0 && adminTab !== 'anggota' && (
+                <div
+                  role="status"
+                  className="mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-5 py-3.5 rounded-2xl bg-[#FDF6ED] border border-[#F0D6B8] text-[#7A430F]"
+                >
+                  <div className="flex items-start sm:items-center gap-3 min-w-0">
+                    <UserCheck className="w-5 h-5 text-[#9A5513] shrink-0 mt-0.5 sm:mt-0" />
+                    <div className="min-w-0">
+                      <p className="text-sm font-semibold text-[#2D2226]">
+                        {isEn
+                          ? `${pendingMembers.length} New Member ${pendingMembers.length === 1 ? 'Confirmation' : 'Confirmations'} Waiting`
+                          : `${pendingMembers.length} Permintaan Konfirmasi Anggota Baru`}
+                      </p>
+                      <p className="text-xs text-[#6E5A62] truncate">
+                        {isEn ? 'Latest:' : 'Terbaru:'} {pendingMembers[0].name}{' '}
+                        {pendingMembers[0].username
+                          ? `(@${pendingMembers[0].username})`
+                          : ''}{' '}
+                        · {pendingMembers[0].email}
+                        {(pendingMembers[0].verificationResendCount ?? 0) > 0
+                          ? isEn
+                            ? ` · Resent ${pendingMembers[0].verificationResendCount}x`
+                            : ` · Minta Ulang ${pendingMembers[0].verificationResendCount}x`
+                          : ''}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        handleSetMemberStatusAdmin(pendingMembers[0].id, 'aktif')
+                      }
+                      className="px-3.5 py-2 text-xs font-semibold text-[#FFFFFF] bg-[#B5536E] hover:bg-[#9E435C] rounded-xl cursor-pointer whitespace-nowrap"
+                    >
+                      {isEn
+                        ? `Activate ${pendingMembers[0].name.split(' ')[0]}`
+                        : `Aktifkan ${pendingMembers[0].name.split(' ')[0]}`}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setAdminTab('anggota')}
+                      className="px-3.5 py-2 text-xs font-medium text-[#7D3148] bg-[#FFFFFF] hover:bg-[#FAF2F4] border border-[#EEDCE2] rounded-xl cursor-pointer whitespace-nowrap"
+                    >
+                      {isEn ? 'Review Queue' : 'Lihat Daftar'}
+                    </button>
+                  </div>
+                </div>
+              )}
+
               {adminTab === 'ringkasan' && (
                 <AdminDashboardView
                   language={appPreferences.language}

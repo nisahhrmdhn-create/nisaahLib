@@ -1,4 +1,4 @@
-import { AlertCircle, Bookmark, BookMarked, BookOpen, Clock, Search, X } from 'lucide-react';
+import { Bookmark, BookMarked, BookOpen, Search, X } from 'lucide-react';
 import { BOOK_CATEGORIES, HERO_LIBRARY_IMAGE } from '../data/books';
 import {
   AppLanguage,
@@ -12,6 +12,7 @@ import {
 import { formatRupiah } from '../utils/formatters';
 import { getCategoryLabel } from '../utils/i18n';
 import { BookCover } from './BookCover';
+import { MemberActivationBanner } from './MemberActivationBanner';
 
 interface UserCatalogViewProps {
   language?: AppLanguage;
@@ -34,6 +35,7 @@ interface UserCatalogViewProps {
   onBorrowBook: (book: Book) => void;
   onNavigateLoans: () => void;
   onNavigateFines: () => void;
+  onResendVerification?: () => void;
 }
 
 export function UserCatalogView({
@@ -57,6 +59,7 @@ export function UserCatalogView({
   onBorrowBook,
   onNavigateLoans,
   onNavigateFines,
+  onResendVerification,
 }: UserCatalogViewProps) {
   const isEn = language === 'en';
   const canBorrow = userProfile.status === 'aktif';
@@ -69,42 +72,16 @@ export function UserCatalogView({
 
   return (
     <div className="space-y-8">
-      {!canBorrow && (
-        <div
-          role="status"
-          className={`flex items-start gap-3 px-5 py-4 rounded-2xl border text-sm ${
-            userProfile.status === 'menunggu_konfirmasi'
-              ? 'bg-[#FDF6ED] border-[#F0D6B8] text-[#7A430F]'
-              : 'bg-[#FDE8EA] border-[#F5C6CC] text-[#A62639]'
-          }`}
-        >
-          {userProfile.status === 'menunggu_konfirmasi' ? (
-            <Clock className="w-5 h-5 shrink-0 mt-0.5 text-[#9A5513]" />
-          ) : (
-            <AlertCircle className="w-5 h-5 shrink-0 mt-0.5 text-[#A62639]" />
-          )}
-          <div className="space-y-0.5">
-            <p className="font-semibold">
-              {userProfile.status === 'menunggu_konfirmasi'
-                ? isEn
-                  ? 'Account Pending Admin Activation'
-                  : 'Akun Menunggu Konfirmasi Admin'
-                : isEn
-                  ? 'Membership Currently Suspended'
-                  : 'Keanggotaan Sedang Ditangguhkan'}
-            </p>
-            <p className="text-xs leading-relaxed opacity-90">
-              {userProfile.status === 'menunggu_konfirmasi'
-                ? isEn
-                  ? 'Your registration has been sent to the library admin. You can read books online now, and borrowing will open once an admin activates your account.'
-                  : 'Pendaftaran Anda telah masuk ke daftar konfirmasi admin. Anda sudah dapat membaca buku daring, dan fitur peminjaman buku akan terbuka setelah admin mengaktifkan akun Anda.'
-                : isEn
-                  ? 'Book borrowing is temporarily disabled. Please contact a librarian to reactivate your account.'
-                  : 'Fitur peminjaman dinonaktifkan sementara. Hubungi pustakawan untuk mengaktifkan kembali akun Anda.'}
-            </p>
-          </div>
-        </div>
-      )}
+      <MemberActivationBanner
+        language={language}
+        status={userProfile.status}
+        verificationRequestedAt={
+          userProfile.verificationRequestedAt ?? userProfile.registeredAt
+        }
+        joinedAt={userProfile.joinedAt}
+        verificationResendCount={userProfile.verificationResendCount}
+        onResendVerification={onResendVerification}
+      />
 
       {/* Modern Pastel Pink Editorial Hero Banner */}
       <section className="bg-[#FFFFFF] border border-[#EEDCE2] rounded-2xl overflow-hidden">

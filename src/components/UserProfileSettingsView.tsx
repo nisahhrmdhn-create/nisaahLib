@@ -17,6 +17,7 @@ import { formatDateId } from '../utils/formatters';
 import { getAppCopy } from '../utils/i18n';
 import { resizeAvatarFile } from '../utils/imageUpload';
 import { AccountSecurityCard } from './AccountSecurityCard';
+import { MemberActivationBanner } from './MemberActivationBanner';
 
 interface UserProfileViewProps {
   language: AppLanguage;
@@ -30,6 +31,7 @@ interface UserProfileViewProps {
     newPassword?: string;
   }) => void;
   onNotify: (msg: string) => void;
+  onResendVerification?: () => void;
 }
 
 export function UserProfileView({
@@ -41,6 +43,7 @@ export function UserProfileView({
   onSaveProfile,
   onUpdateCredentials,
   onNotify,
+  onResendVerification,
 }: UserProfileViewProps) {
   const isEn = language === 'en';
   const [form, setForm] = useState<UserProfile>(profile);
@@ -85,6 +88,17 @@ export function UserProfileView({
 
   return (
     <div className="space-y-6">
+      <MemberActivationBanner
+        language={language}
+        status={profile.status}
+        verificationRequestedAt={
+          profile.verificationRequestedAt ?? profile.registeredAt
+        }
+        joinedAt={profile.joinedAt}
+        verificationResendCount={profile.verificationResendCount}
+        onResendVerification={onResendVerification}
+      />
+
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Digital Member Card */}
         <div className="lg:col-span-5 space-y-5">

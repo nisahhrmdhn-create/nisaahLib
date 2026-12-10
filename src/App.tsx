@@ -425,6 +425,11 @@ export default function App() {
     });
   }, [books, searchQuery, selectedCategory, sortBy]);
 
+  const pendingMembers = useMemo(
+    () => members.filter((m) => m.status === 'menunggu_konfirmasi'),
+    [members]
+  );
+
   // Auth Handlers
   const handleRegisterAccount = (newAccount: RegisteredAccount) => {
     setAccounts((prev) => [...prev, newAccount]);
@@ -564,6 +569,7 @@ export default function App() {
     setBorrowBook(null);
     setAdminAddBookOpen(false);
     setMobileSidebarOpen(false);
+    setToastMessage(null);
     setAuthSession(null);
   };
 
@@ -1139,11 +1145,6 @@ export default function App() {
   const activeBorrowedBookIds = userLoans
     .filter((l) => l.status !== 'dikembalikan')
     .map((l) => l.bookId);
-
-  const pendingMembers = useMemo(
-    () => members.filter((m) => m.status === 'menunggu_konfirmasi'),
-    [members]
-  );
 
   return (
     <div className="min-h-screen flex bg-[#FDF9FA] text-[#2D2226]">

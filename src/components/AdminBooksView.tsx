@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import {
   AlertTriangle,
   BookCopy,
+  Crop,
   ImagePlus,
   Pencil,
   Plus,
@@ -11,7 +12,8 @@ import {
 } from 'lucide-react';
 import { BOOK_CATEGORIES } from '../data/books';
 import { AppLanguage, Book, BookCategory } from '../types/library';
-import { resizeBookCoverFile } from '../utils/imageUpload';
+import { readImageFileAsDataUrl } from '../utils/imageUpload';
+import { CoverCropModal } from './CoverCropModal';
 
 interface AdminBooksViewProps {
   language?: AppLanguage;
@@ -69,6 +71,8 @@ export function AdminBooksView({
   const [chapterTitle, setChapterTitle] = useState('Pengantar Naskah');
   const [chapterContent, setChapterContent] = useState('');
   const [coverImage, setCoverImage] = useState<string>('');
+  const [rawCoverSource, setRawCoverSource] = useState<string | null>(null);
+  const [cropModalSrc, setCropModalSrc] = useState<string | null>(null);
   const [clothColor, setClothColor] = useState('#F5E4EA');
   const [clothAccent, setClothAccent] = useState('#B5536E');
   const [coverError, setCoverError] = useState<string | null>(null);
@@ -109,6 +113,8 @@ export function AdminBooksView({
     setChapterTitle(book.chapters[0]?.title ?? 'Pengantar Naskah');
     setChapterContent(book.chapters[0]?.paragraphs.join('\n\n') ?? '');
     setCoverImage(book.coverImage ?? '');
+    setRawCoverSource(book.coverImage ?? null);
+    setCropModalSrc(null);
     setClothColor(book.clothColor);
     setClothAccent(book.clothAccent);
     setCoverError(null);
@@ -130,6 +136,8 @@ export function AdminBooksView({
     setChapterTitle('Pengantar Naskah');
     setChapterContent('');
     setCoverImage('');
+    setRawCoverSource(null);
+    setCropModalSrc(null);
     setClothColor('#F5E4EA');
     setClothAccent('#B5536E');
     setCoverError(null);
@@ -142,8 +150,9 @@ export function AdminBooksView({
     if (!file) return;
     setCoverError(null);
     try {
-      const dataUrl = await resizeBookCoverFile(file);
-      setCoverImage(dataUrl);
+      const dataUrl = await readImageFileAsDataUrl(file);
+      setRawCoverSource(dataUrl);
+      setCropModalSrc(dataUrl);
     } catch (err) {
       setCoverError(
         err instanceof Error
@@ -606,21 +615,42 @@ export function AdminBooksView({
                     </button>
 
                     {coverImage.trim() && (
-                      <button
-                        type="button"
-                        onClick={() => setCoverImage('')}
-                        className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium text-[#A62639] bg-[#FDE8EA] hover:bg-[#FAD6DA] rounded-xl cursor-pointer"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                        <span>{isEn ? 'Remove Cover' : 'Hapus Cover'}</span>
-                      </button>
+                      <>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setCropModalSrc(rawCoverSource || coverImage)
+                          }
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#2D2226] bg-[#FFFFFF] hover:bg-[#FDF9FA] border border-[#EEDCE2] rounded-xl cursor-pointer"
+                        >
+                          <Crop className="w-3.5 h-3.5 text-[#B5536E]" />
+                          <span>
+                            {isEn ? 'Crop & Adjust' : 'Atur / Crop Cover'}
+                          </span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setCoverImage('');
+                            setRawCoverSource(null);
+                          }}
+                          className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium text-[#A62639] bg-[#FDE8EA] hover:bg-[#FAD6DA] rounded-xl cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                          <span>{isEn ? 'Remove Cover' : 'Hapus Cover'}</span>
+                        </button>
+                      </>
                     )}
                   </div>
 
                   <input
                     type="text"
                     value={coverImage}
-                    onChange={(e) => setCoverImage(e.target.value)}
+                    onChange={(e) => {
+                      setCoverImage(e.target.value);
+                      setRawCoverSource(e.target.value || null);
+                    }}
                     placeholder={
                       isEn
                         ? 'Or paste cover image URL...'
@@ -937,6 +967,18 @@ export function AdminBooksView({
           </div>
         </div>
       )}
+
+      {/* Interactive Cover Crop, Cut & Adjust Modal */}
+      <CoverCropModal
+        language={language}
+        imageSrc={cropModalSrc}
+        fallbackBgColor={clothColor}
+        onClose={() => setCropModalSrc(null)}
+        onApply={(croppedDataUrl) => {
+          setCoverImage(croppedDataUrl);
+          setCropModalSrc(null);
+        }}
+      />
     </div>
   );
 }

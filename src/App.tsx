@@ -287,12 +287,17 @@ export default function App() {
   useEffect(() => {
     const matchedMember = members.find((m) => m.id === userProfile.id);
     if (!matchedMember) return;
+    const nextVerificationRequestedAt =
+      matchedMember.verificationRequestedAt ??
+      userProfile.verificationRequestedAt;
+    const nextResendCount =
+      matchedMember.verificationResendCount ??
+      userProfile.verificationResendCount;
+
     if (
       matchedMember.status !== userProfile.status ||
-      matchedMember.verificationRequestedAt !==
-        userProfile.verificationRequestedAt ||
-      matchedMember.verificationResendCount !==
-        userProfile.verificationResendCount
+      nextVerificationRequestedAt !== userProfile.verificationRequestedAt ||
+      nextResendCount !== userProfile.verificationResendCount
     ) {
       setUserProfile((prev) => ({
         ...prev,

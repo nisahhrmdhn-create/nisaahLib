@@ -309,27 +309,32 @@ export default function App() {
 
     let cancelled = false;
     let eventSource: EventSource | null = null;
+    const isVercelHost =
+      typeof window !== 'undefined' &&
+      window.location.hostname.endsWith('.vercel.app');
 
-    try {
-      eventSource = new EventSource('/api/events', { withCredentials: true });
-      eventSource.addEventListener('sync', (evt) => {
-        if (cancelled) return;
-        try {
-          const data = JSON.parse((evt as MessageEvent).data) as {
-            version?: number;
-          };
-          if (
-            typeof data.version === 'number' &&
-            data.version !== serverVersionRef.current
-          ) {
+    if (!isVercelHost) {
+      try {
+        eventSource = new EventSource('/api/events', { withCredentials: true });
+        eventSource.addEventListener('sync', (evt) => {
+          if (cancelled) return;
+          try {
+            const data = JSON.parse((evt as MessageEvent).data) as {
+              version?: number;
+            };
+            if (
+              typeof data.version === 'number' &&
+              data.version !== serverVersionRef.current
+            ) {
+              void refreshFromServer();
+            }
+          } catch {
             void refreshFromServer();
           }
-        } catch {
-          void refreshFromServer();
-        }
-      });
-    } catch {
-      // Fallback to polling below
+        });
+      } catch {
+        // Fallback to polling below
+      }
     }
 
     const pollTimer = window.setInterval(async () => {

@@ -219,7 +219,7 @@ export function LoginView({
   };
 
   return (
-    <div className="min-h-screen relative overflow-hidden bg-gradient-to-br from-[#FCF2F5] via-[#F8E5EC] to-[#F3D9E3] text-[#2D2226] flex items-center justify-center p-4 sm:p-6">
+    <div className="min-h-screen relative overflow-hidden bg-gradient-to-br from-[#FCF2F5] via-[#F8E5EC] to-[#F3D9E3] text-[#2D2226] flex items-center justify-center px-4 py-8 sm:px-6 sm:py-10">
       {/* Soft Pastel Ambient Aura */}
       <div
         aria-hidden="true"

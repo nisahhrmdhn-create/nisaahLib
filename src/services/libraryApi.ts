@@ -102,7 +102,9 @@ async function apiRequest<T>(
     const msg =
       typeof parsed.message === 'string'
         ? parsed.message
-        : `Permintaan gagal (${res.status}).`;
+        : res.status === 404
+          ? 'Layanan API server tidak ditemukan (404). Pastikan pembaruan terbaru sudah ter-deploy.'
+          : `Permintaan gagal (${res.status}).`;
     const code = typeof parsed.code === 'string' ? parsed.code : undefined;
     throw new ApiError(msg, res.status, code);
   }

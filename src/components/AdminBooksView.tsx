@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import {
   AlertTriangle,
   BookCopy,
+  ImagePlus,
   Pencil,
   Plus,
   Search,
@@ -10,6 +11,7 @@ import {
 } from 'lucide-react';
 import { BOOK_CATEGORIES } from '../data/books';
 import { AppLanguage, Book, BookCategory } from '../types/library';
+import { resizeBookCoverFile } from '../utils/imageUpload';
 
 interface AdminBooksViewProps {
   language?: AppLanguage;
@@ -25,6 +27,14 @@ interface AdminBooksViewProps {
 const VALID_CATEGORIES = BOOK_CATEGORIES.filter(
   (c): c is Exclude<BookCategory, 'Semua'> => c !== 'Semua'
 );
+
+const COVER_COLOR_PRESETS = [
+  { label: 'Pink Pastel', clothColor: '#F5E4EA', clothAccent: '#B5536E' },
+  { label: 'Krem Gading', clothColor: '#F4EFE6', clothAccent: '#9A6344' },
+  { label: 'Sage Lembut', clothColor: '#E7EFE9', clothAccent: '#487356' },
+  { label: 'Lavender', clothColor: '#ECEAF5', clothAccent: '#635B96' },
+  { label: 'Mawar Tua', clothColor: '#EED6DF', clothAccent: '#7D3148' },
+];
 
 export function AdminBooksView({
   language = 'id',
@@ -58,6 +68,11 @@ export function AdminBooksView({
   const [featuredQuote, setFeaturedQuote] = useState('');
   const [chapterTitle, setChapterTitle] = useState('Pengantar Naskah');
   const [chapterContent, setChapterContent] = useState('');
+  const [coverImage, setCoverImage] = useState<string>('');
+  const [clothColor, setClothColor] = useState('#F5E4EA');
+  const [clothAccent, setClothAccent] = useState('#B5536E');
+  const [coverError, setCoverError] = useState<string | null>(null);
+  const coverInputRef = useRef<HTMLInputElement>(null);
 
   const filtered = books.filter((b) => {
     if (selectedCategory !== 'Semua' && b.category !== selectedCategory) {
@@ -93,6 +108,10 @@ export function AdminBooksView({
     setFeaturedQuote(book.featuredQuote);
     setChapterTitle(book.chapters[0]?.title ?? 'Pengantar Naskah');
     setChapterContent(book.chapters[0]?.paragraphs.join('\n\n') ?? '');
+    setCoverImage(book.coverImage ?? '');
+    setClothColor(book.clothColor);
+    setClothAccent(book.clothAccent);
+    setCoverError(null);
   };
 
   const resetForm = () => {
@@ -110,6 +129,30 @@ export function AdminBooksView({
     setFeaturedQuote('');
     setChapterTitle('Pengantar Naskah');
     setChapterContent('');
+    setCoverImage('');
+    setClothColor('#F5E4EA');
+    setClothAccent('#B5536E');
+    setCoverError(null);
+  };
+
+  const handleCoverFileUpload = async (
+    e: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setCoverError(null);
+    try {
+      const dataUrl = await resizeBookCoverFile(file);
+      setCoverImage(dataUrl);
+    } catch (err) {
+      setCoverError(
+        err instanceof Error
+          ? err.message
+          : 'Gagal mengunggah gambar cover koleksi.'
+      );
+    } finally {
+      e.target.value = '';
+    }
   };
 
   const handleSaveNewBook = (e: React.FormEvent) => {
@@ -141,8 +184,9 @@ export function AdminBooksView({
       readingMinutes: 10,
       stock: Number(stock) || 3,
       availableStock: Number(stock) || 3,
-      clothColor: '#F5E4EA',
-      clothAccent: '#B5536E',
+      coverImage: coverImage.trim() || undefined,
+      clothColor,
+      clothAccent,
       featuredQuote:
         featuredQuote.trim() ||
         synopsis.trim() ||
@@ -227,6 +271,9 @@ export function AdminBooksView({
       isbn: isbn.trim(),
       synopsis: synopsis.trim(),
       featuredQuote: featuredQuote.trim() || editingBook.featuredQuote,
+      coverImage: coverImage.trim() || undefined,
+      clothColor,
+      clothAccent,
       chapters: updatedChapters,
     });
     setEditingBook(null);
@@ -496,6 +543,121 @@ export function AdminBooksView({
               onSubmit={editingBook ? handleSaveEditBook : handleSaveNewBook}
               className="p-6 space-y-4"
             >
+              {/* Cover Koleksi Upload, URL, Edit & Delete */}
+              <div className="bg-[#FAF2F4] border border-[#EEDCE2] rounded-2xl p-4 flex flex-col sm:flex-row gap-4 items-start">
+                <div className="w-24 aspect-[3/4] rounded-xl overflow-hidden border border-[#EEDCE2] shrink-0 shadow-xs flex items-center justify-center relative" style={{ backgroundColor: clothColor }}>
+                  {coverImage.trim() ? (
+                    <img
+                      src={coverImage}
+                      alt={title || 'Preview Cover'}
+                      className="w-full h-full object-cover"
+                    />
+                  ) : (
+                    <div className="p-2 text-center">
+                      <span
+                        className="font-serif text-lg font-semibold block leading-tight"
+                        style={{ color: clothAccent }}
+                      >
+                        {(title || 'PN').slice(0, 2).toUpperCase()}
+                      </span>
+                      <span className="text-[10px] text-[#6E5A62] block mt-1">
+                        3:4 Cover
+                      </span>
+                    </div>
+                  )}
+                </div>
+
+                <div className="flex-1 min-w-0 space-y-2.5 w-full">
+                  <div>
+                    <p className="text-xs font-semibold text-[#2D2226]">
+                      {isEn ? 'Collection Cover' : 'Cover Koleksi Buku'}
+                    </p>
+                    <p className="text-[11px] text-[#6E5A62]">
+                      {isEn
+                        ? 'Upload an image (JPG/PNG/WebP), paste an image URL, or delete the cover.'
+                        : 'Unggah gambar cover (JPG/PNG/WebP), tempel URL gambar, atau hapus cover.'}
+                    </p>
+                  </div>
+
+                  <input
+                    ref={coverInputRef}
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp"
+                    onChange={handleCoverFileUpload}
+                    className="hidden"
+                  />
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => coverInputRef.current?.click()}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#783447] bg-[#FFFFFF] hover:bg-[#FDF9FA] border border-[#EEDCE2] rounded-xl cursor-pointer"
+                    >
+                      <ImagePlus className="w-3.5 h-3.5" />
+                      <span>
+                        {coverImage.trim()
+                          ? isEn
+                            ? 'Change Cover'
+                            : 'Ganti Cover'
+                          : isEn
+                            ? 'Upload Cover'
+                            : 'Unggah Cover'}
+                      </span>
+                    </button>
+
+                    {coverImage.trim() && (
+                      <button
+                        type="button"
+                        onClick={() => setCoverImage('')}
+                        className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium text-[#A62639] bg-[#FDE8EA] hover:bg-[#FAD6DA] rounded-xl cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        <span>{isEn ? 'Remove Cover' : 'Hapus Cover'}</span>
+                      </button>
+                    )}
+                  </div>
+
+                  <input
+                    type="text"
+                    value={coverImage}
+                    onChange={(e) => setCoverImage(e.target.value)}
+                    placeholder={
+                      isEn
+                        ? 'Or paste cover image URL...'
+                        : 'Atau masukkan URL gambar cover...'
+                    }
+                    className="w-full px-3 py-1.5 text-xs bg-[#FFFFFF] border border-[#EEDCE2] rounded-xl text-[#2D2226] focus:outline-none focus:border-[#B5536E]"
+                  />
+
+                  <div className="flex items-center gap-2 pt-0.5">
+                    <span className="text-[11px] text-[#6E5A62]">
+                      {isEn ? 'Fallback tint:' : 'Warna sampul:'}
+                    </span>
+                    {COVER_COLOR_PRESETS.map((preset) => (
+                      <button
+                        key={preset.label}
+                        type="button"
+                        title={preset.label}
+                        onClick={() => {
+                          setClothColor(preset.clothColor);
+                          setClothAccent(preset.clothAccent);
+                        }}
+                        className={`w-5 h-5 rounded-full border cursor-pointer transition-transform ${
+                          clothColor === preset.clothColor
+                            ? 'scale-110 ring-2 ring-[#B5536E] border-[#FFFFFF]'
+                            : 'border-[#D9C3CB]'
+                        }`}
+                        style={{ backgroundColor: preset.clothColor }}
+                      />
+                    ))}
+                  </div>
+
+                  {coverError && (
+                    <p className="text-xs text-[#A62639]">{coverError}</p>
+                  )}
+                </div>
+              </div>
+
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-xs font-medium text-[#6E5A62] mb-1">

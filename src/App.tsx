@@ -64,7 +64,7 @@ const STORAGE_KEYS = {
   session: 'pn_auth_session_v3',
   accounts: 'pn_accounts_v3',
   rememberedId: 'pn_remembered_id_v3',
-  appPreferences: 'pn_app_preferences_v3',
+  appPreferencesMap: 'pn_app_preferences_map_v4',
   books: 'pn_books_v3',
   loans: 'pn_loans_v3',
   fines: 'pn_fines_v3',
@@ -72,12 +72,12 @@ const STORAGE_KEYS = {
   userProfile: 'pn_user_profile_v3',
   userProfilesMap: 'pn_user_profiles_map_v3',
   adminProfile: 'pn_admin_profile_v3',
-  userNotif: 'pn_user_notif_v3',
+  userNotifMap: 'pn_user_notif_map_v4',
   policy: 'pn_policy_v3',
-  bookmarks: 'pn_bookmarks_v3',
-  progress: 'pn_progress_v3',
-  history: 'pn_history_v3',
-  readerSettings: 'pn_reader_settings_v3',
+  bookmarksMap: 'pn_bookmarks_map_v4',
+  progressMapByUser: 'pn_progress_map_v4',
+  historyMapByUser: 'pn_history_map_v4',
+  readerSettingsMap: 'pn_reader_settings_map_v4',
 };
 
 const DEFAULT_READER_SETTINGS: ReaderSettings = {
@@ -106,10 +106,12 @@ export default function App() {
   const [rememberedIdentifier, setRememberedIdentifier] = useState<string>(() =>
     readStorage<string>(STORAGE_KEYS.rememberedId, '')
   );
-  const [appPreferences, setAppPreferences] = useState<AppPreferences>(() =>
-    readStorage<AppPreferences>(
-      STORAGE_KEYS.appPreferences,
-      INITIAL_APP_PREFERENCES
+  const [appPreferencesMap, setAppPreferencesMap] = useState<
+    Record<string, AppPreferences>
+  >(() =>
+    readStorage<Record<string, AppPreferences>>(
+      STORAGE_KEYS.appPreferencesMap,
+      {}
     )
   );
   const [userTab, setUserTab] = useState<UserNavTab>('katalog');
@@ -152,13 +154,14 @@ export default function App() {
   const [adminProfile, setAdminProfile] = useState<AdminProfile>(() =>
     readStorage<AdminProfile>(STORAGE_KEYS.adminProfile, INITIAL_ADMIN_PROFILE)
   );
-  const [userNotifications, setUserNotifications] =
-    useState<UserNotificationSettings>(() =>
-      readStorage<UserNotificationSettings>(
-        STORAGE_KEYS.userNotif,
-        INITIAL_USER_NOTIFICATIONS
-      )
-    );
+  const [userNotificationsByUser, setUserNotificationsByUser] = useState<
+    Record<string, UserNotificationSettings>
+  >(() =>
+    readStorage<Record<string, UserNotificationSettings>>(
+      STORAGE_KEYS.userNotifMap,
+      { [INITIAL_USER_PROFILE.id]: INITIAL_USER_NOTIFICATIONS }
+    )
+  );
   const [libraryPolicy, setLibraryPolicy] = useState<LibraryPolicySettings>(
     () =>
       readStorage<LibraryPolicySettings>(
@@ -166,32 +169,35 @@ export default function App() {
         INITIAL_LIBRARY_POLICY
       )
   );
-  const [bookmarkedIds, setBookmarkedIds] = useState<string[]>(() =>
-    readStorage<string[]>(STORAGE_KEYS.bookmarks, [
-      'catatan-kebun-sunyi',
-      'surat-musim-hujan',
-    ])
-  );
-  const [progressMap, setProgressMap] = useState<
-    Record<string, ReadingProgress>
+  const [bookmarksByUser, setBookmarksByUser] = useState<
+    Record<string, string[]>
   >(() =>
-    readStorage<Record<string, ReadingProgress>>(
-      STORAGE_KEYS.progress,
-      INITIAL_PROGRESS_MAP
+    readStorage<Record<string, string[]>>(STORAGE_KEYS.bookmarksMap, {
+      [INITIAL_USER_PROFILE.id]: ['catatan-kebun-sunyi', 'surat-musim-hujan'],
+    })
+  );
+  const [progressByUser, setProgressByUser] = useState<
+    Record<string, Record<string, ReadingProgress>>
+  >(() =>
+    readStorage<Record<string, Record<string, ReadingProgress>>>(
+      STORAGE_KEYS.progressMapByUser,
+      { [INITIAL_USER_PROFILE.id]: INITIAL_PROGRESS_MAP }
     )
   );
-  const [readingHistory, setReadingHistory] = useState<ReadingHistoryLog[]>(
-    () =>
-      readStorage<ReadingHistoryLog[]>(
-        STORAGE_KEYS.history,
-        INITIAL_READING_HISTORY
-      )
-  );
-  const [readerSettings, setReaderSettings] = useState<ReaderSettings>(() =>
-    readStorage<ReaderSettings>(
-      STORAGE_KEYS.readerSettings,
-      DEFAULT_READER_SETTINGS
+  const [historyByUser, setHistoryByUser] = useState<
+    Record<string, ReadingHistoryLog[]>
+  >(() =>
+    readStorage<Record<string, ReadingHistoryLog[]>>(
+      STORAGE_KEYS.historyMapByUser,
+      { [INITIAL_USER_PROFILE.id]: INITIAL_READING_HISTORY }
     )
+  );
+  const [readerSettingsByUser, setReaderSettingsByUser] = useState<
+    Record<string, ReaderSettings>
+  >(() =>
+    readStorage<Record<string, ReaderSettings>>(STORAGE_KEYS.readerSettingsMap, {
+      [INITIAL_USER_PROFILE.id]: DEFAULT_READER_SETTINGS,
+    })
   );
 
   // Catalog Filters & Modals
@@ -220,7 +226,45 @@ export default function App() {
     return () => clearTimeout(timer);
   }, [toastMessage]);
 
-  // Apply language, theme, and root font size globally
+  const activeAccount = useMemo(() => {
+    if (!authSession) return undefined;
+    return accounts.find(
+      (a) =>
+        a.role === authSession.role &&
+        a.username.toLowerCase() === authSession.username.toLowerCase()
+    );
+  }, [accounts, authSession]);
+
+  // Independent preferences per logged-in account (fallback to default on login screen)
+  const appPreferences = useMemo<AppPreferences>(() => {
+    if (!activeAccount) return INITIAL_APP_PREFERENCES;
+    return appPreferencesMap[activeAccount.id] ?? INITIAL_APP_PREFERENCES;
+  }, [activeAccount, appPreferencesMap]);
+
+  const activeUserId = userProfile.id;
+  const userNotifications = useMemo(
+    () =>
+      userNotificationsByUser[activeUserId] ?? INITIAL_USER_NOTIFICATIONS,
+    [userNotificationsByUser, activeUserId]
+  );
+  const bookmarkedIds = useMemo(
+    () => bookmarksByUser[activeUserId] ?? [],
+    [bookmarksByUser, activeUserId]
+  );
+  const progressMap = useMemo(
+    () => progressByUser[activeUserId] ?? {},
+    [progressByUser, activeUserId]
+  );
+  const readingHistory = useMemo(
+    () => historyByUser[activeUserId] ?? [],
+    [historyByUser, activeUserId]
+  );
+  const readerSettings = useMemo(
+    () => readerSettingsByUser[activeUserId] ?? DEFAULT_READER_SETTINGS,
+    [readerSettingsByUser, activeUserId]
+  );
+
+  // Apply language, theme, and root font size for the active account only
   useEffect(() => {
     document.documentElement.setAttribute(
       'data-app-theme',
@@ -252,8 +296,8 @@ export default function App() {
         JSON.stringify(rememberedIdentifier)
       );
       window.localStorage.setItem(
-        STORAGE_KEYS.appPreferences,
-        JSON.stringify(appPreferences)
+        STORAGE_KEYS.appPreferencesMap,
+        JSON.stringify(appPreferencesMap)
       );
       window.localStorage.setItem(STORAGE_KEYS.books, JSON.stringify(books));
       window.localStorage.setItem(STORAGE_KEYS.loans, JSON.stringify(loans));
@@ -272,28 +316,28 @@ export default function App() {
         JSON.stringify(adminProfile)
       );
       window.localStorage.setItem(
-        STORAGE_KEYS.userNotif,
-        JSON.stringify(userNotifications)
+        STORAGE_KEYS.userNotifMap,
+        JSON.stringify(userNotificationsByUser)
       );
       window.localStorage.setItem(
         STORAGE_KEYS.policy,
         JSON.stringify(libraryPolicy)
       );
       window.localStorage.setItem(
-        STORAGE_KEYS.bookmarks,
-        JSON.stringify(bookmarkedIds)
+        STORAGE_KEYS.bookmarksMap,
+        JSON.stringify(bookmarksByUser)
       );
       window.localStorage.setItem(
-        STORAGE_KEYS.progress,
-        JSON.stringify(progressMap)
+        STORAGE_KEYS.progressMapByUser,
+        JSON.stringify(progressByUser)
       );
       window.localStorage.setItem(
-        STORAGE_KEYS.history,
-        JSON.stringify(readingHistory)
+        STORAGE_KEYS.historyMapByUser,
+        JSON.stringify(historyByUser)
       );
       window.localStorage.setItem(
-        STORAGE_KEYS.readerSettings,
-        JSON.stringify(readerSettings)
+        STORAGE_KEYS.readerSettingsMap,
+        JSON.stringify(readerSettingsByUser)
       );
     } catch {
       // Ignore storage quota errors
@@ -302,7 +346,7 @@ export default function App() {
     authSession,
     accounts,
     rememberedIdentifier,
-    appPreferences,
+    appPreferencesMap,
     books,
     loans,
     fines,
@@ -310,22 +354,13 @@ export default function App() {
     userProfile,
     userProfilesMap,
     adminProfile,
-    userNotifications,
+    userNotificationsByUser,
     libraryPolicy,
-    bookmarkedIds,
-    progressMap,
-    readingHistory,
-    readerSettings,
+    bookmarksByUser,
+    progressByUser,
+    historyByUser,
+    readerSettingsByUser,
   ]);
-
-  const activeAccount = useMemo(() => {
-    if (!authSession) return undefined;
-    return accounts.find(
-      (a) =>
-        a.role === authSession.role &&
-        a.username.toLowerCase() === authSession.username.toLowerCase()
-    );
-  }, [accounts, authSession]);
 
   // Derived data for current user
   const userLoans = useMemo(
@@ -475,23 +510,40 @@ export default function App() {
     setAuthSession(null);
   };
 
-  // Reading & History Helpers
+  // Reading & History Helpers (scoped per active user account)
+  const updateCurrentUserHistory = (
+    updater: (prev: ReadingHistoryLog[]) => ReadingHistoryLog[]
+  ) => {
+    setHistoryByUser((prevMap) => ({
+      ...prevMap,
+      [activeUserId]: updater(prevMap[activeUserId] ?? []),
+    }));
+  };
+
+  const updateCurrentUserProgress = (
+    updater: (
+      prev: Record<string, ReadingProgress>
+    ) => Record<string, ReadingProgress>
+  ) => {
+    setProgressByUser((prevMap) => ({
+      ...prevMap,
+      [activeUserId]: updater(prevMap[activeUserId] ?? {}),
+    }));
+  };
+
   const appendReadingLog = (book: Book, chapterIndex: number) => {
     const chapter = book.chapters[chapterIndex] ?? book.chapters[0];
     if (!chapter) return;
     const nowIso = new Date().toISOString();
 
-    setReadingHistory((prev) => {
+    updateCurrentUserHistory((prev) => {
       const latest = prev[0];
       if (
         latest &&
         latest.bookId === book.id &&
         latest.chapterNumber === chapter.number
       ) {
-        return [
-          { ...latest, readAt: nowIso },
-          ...prev.slice(1),
-        ];
+        return [{ ...latest, readAt: nowIso }, ...prev.slice(1)];
       }
       const nextLog: ReadingHistoryLog = {
         id: `rh-${Date.now()}`,
@@ -506,11 +558,13 @@ export default function App() {
   };
 
   const toggleBookmark = (bookId: string) => {
-    setBookmarkedIds((prev) =>
-      prev.includes(bookId)
-        ? prev.filter((id) => id !== bookId)
-        : [...prev, bookId]
-    );
+    setBookmarksByUser((prevMap) => {
+      const current = prevMap[activeUserId] ?? [];
+      const next = current.includes(bookId)
+        ? current.filter((id) => id !== bookId)
+        : [...current, bookId];
+      return { ...prevMap, [activeUserId]: next };
+    });
   };
 
   const openBookInReader = (book: Book, chapterIndex?: number) => {
@@ -523,7 +577,7 @@ export default function App() {
     setReaderState({ book, chapterIndex: targetIndex });
 
     if (userNotifications.autoSaveProgress) {
-      setProgressMap((prev) => ({
+      updateCurrentUserProgress((prev) => ({
         ...prev,
         [book.id]: {
           bookId: book.id,
@@ -541,7 +595,7 @@ export default function App() {
     const { book } = readerState;
     setReaderState({ book, chapterIndex: nextIndex });
     if (userNotifications.autoSaveProgress) {
-      setProgressMap((prev) => ({
+      updateCurrentUserProgress((prev) => ({
         ...prev,
         [book.id]: {
           bookId: book.id,
@@ -557,7 +611,7 @@ export default function App() {
   const handleMarkChapterComplete = (chapterId: string) => {
     if (!readerState) return;
     const bookId = readerState.book.id;
-    setProgressMap((prev) => {
+    updateCurrentUserProgress((prev) => {
       const existing = prev[bookId] ?? {
         bookId,
         chapterIndex: readerState.chapterIndex,
@@ -875,7 +929,7 @@ export default function App() {
       .forEach((k) => window.localStorage.removeItem(k));
     setAccounts(INITIAL_ACCOUNTS);
     setRememberedIdentifier('');
-    setAppPreferences(INITIAL_APP_PREFERENCES);
+    setAppPreferencesMap({});
     setBooks(BOOKS_CATALOG);
     setLoans(INITIAL_LOANS);
     setFines(INITIAL_FINES);
@@ -883,12 +937,18 @@ export default function App() {
     setUserProfilesMap({ [INITIAL_USER_PROFILE.id]: INITIAL_USER_PROFILE });
     setUserProfile(INITIAL_USER_PROFILE);
     setAdminProfile(INITIAL_ADMIN_PROFILE);
-    setUserNotifications(INITIAL_USER_NOTIFICATIONS);
+    setUserNotificationsByUser({
+      [INITIAL_USER_PROFILE.id]: INITIAL_USER_NOTIFICATIONS,
+    });
     setLibraryPolicy(INITIAL_LIBRARY_POLICY);
-    setBookmarkedIds(['catatan-kebun-sunyi', 'surat-musim-hujan']);
-    setProgressMap(INITIAL_PROGRESS_MAP);
-    setReadingHistory(INITIAL_READING_HISTORY);
-    setReaderSettings(DEFAULT_READER_SETTINGS);
+    setBookmarksByUser({
+      [INITIAL_USER_PROFILE.id]: ['catatan-kebun-sunyi', 'surat-musim-hujan'],
+    });
+    setProgressByUser({ [INITIAL_USER_PROFILE.id]: INITIAL_PROGRESS_MAP });
+    setHistoryByUser({ [INITIAL_USER_PROFILE.id]: INITIAL_READING_HISTORY });
+    setReaderSettingsByUser({
+      [INITIAL_USER_PROFILE.id]: DEFAULT_READER_SETTINGS,
+    });
     showToast('Seluruh data perpustakaan dikembalikan ke kondisi awal.');
   };
 
@@ -1033,7 +1093,7 @@ export default function App() {
                   historyLogs={readingHistory}
                   onReadBook={openBookInReader}
                   onClearHistory={() => {
-                    setReadingHistory([]);
+                    updateCurrentUserHistory(() => []);
                     showToast('Log historis sesi membaca telah dibersihkan.');
                   }}
                   onBrowseCatalog={() => setUserTab('katalog')}
@@ -1082,10 +1142,23 @@ export default function App() {
                   profile={userProfile}
                   allAccounts={accounts}
                   onSavePreferences={(nextAppPrefs, nextReader, nextNotifs) => {
-                    setAppPreferences(nextAppPrefs);
-                    setReaderSettings(nextReader);
-                    setUserNotifications(nextNotifs);
-                    showToast('Pengaturan bahasa, tema, font, dan ruang baca disimpan.');
+                    if (activeAccount) {
+                      setAppPreferencesMap((prev) => ({
+                        ...prev,
+                        [activeAccount.id]: nextAppPrefs,
+                      }));
+                    }
+                    setReaderSettingsByUser((prev) => ({
+                      ...prev,
+                      [activeUserId]: nextReader,
+                    }));
+                    setUserNotificationsByUser((prev) => ({
+                      ...prev,
+                      [activeUserId]: nextNotifs,
+                    }));
+                    showToast(
+                      'Pengaturan bahasa, tema, font, dan ruang baca akun Anda disimpan.'
+                    );
                   }}
                   onUpdateCredentials={handleUpdateAccountCredentials}
                   onNotify={showToast}
@@ -1130,9 +1203,13 @@ export default function App() {
                   }}
                   onDeleteBook={(bookId) => {
                     setBooks((prev) => prev.filter((b) => b.id !== bookId));
-                    setBookmarkedIds((prev) =>
-                      prev.filter((id) => id !== bookId)
-                    );
+                    setBookmarksByUser((prevMap) => {
+                      const nextMap: Record<string, string[]> = {};
+                      for (const [uid, ids] of Object.entries(prevMap)) {
+                        nextMap[uid] = ids.filter((id) => id !== bookId);
+                      }
+                      return nextMap;
+                    });
                     showToast('Koleksi buku berhasil dihapus.');
                   }}
                 />
@@ -1227,8 +1304,15 @@ export default function App() {
                   currentAccountId={activeAccount?.id ?? 'adm-rani-01'}
                   onSaveSettings={(nextPolicy, nextAppPrefs) => {
                     setLibraryPolicy(nextPolicy);
-                    setAppPreferences(nextAppPrefs);
-                    showToast('Pengaturan sistem, tema, bahasa & ukuran font disimpan.');
+                    if (activeAccount) {
+                      setAppPreferencesMap((prev) => ({
+                        ...prev,
+                        [activeAccount.id]: nextAppPrefs,
+                      }));
+                    }
+                    showToast(
+                      'Pengaturan sistem, tema, bahasa & ukuran font admin disimpan.'
+                    );
                   }}
                   onUpdateCredentials={handleUpdateAccountCredentials}
                   onNotify={showToast}
@@ -1276,7 +1360,12 @@ export default function App() {
           onChangeChapter={handleChangeReaderChapter}
           onMarkChapterComplete={handleMarkChapterComplete}
           onToggleBookmark={() => toggleBookmark(readerState.book.id)}
-          onUpdateSettings={setReaderSettings}
+          onUpdateSettings={(nextReader) =>
+            setReaderSettingsByUser((prev) => ({
+              ...prev,
+              [activeUserId]: nextReader,
+            }))
+          }
         />
       )}
 

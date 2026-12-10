@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Book } from '../types/library';
 
 interface BookCoverProps {
@@ -8,6 +8,11 @@ interface BookCoverProps {
 
 export function BookCover({ book, size = 'md' }: BookCoverProps) {
   const [imgError, setImgError] = useState(false);
+
+  useEffect(() => {
+    setImgError(false);
+  }, [book.coverImage]);
+
   const showImage = Boolean(book.coverImage) && !imgError;
 
   const titleSizeClass =
@@ -30,6 +35,7 @@ export function BookCover({ book, size = 'md' }: BookCoverProps) {
 
       {showImage ? (
         <img
+          key={book.coverImage}
           src={book.coverImage}
           alt={`Sampul buku ${book.title} karya ${book.author}`}
           referrerPolicy="no-referrer"

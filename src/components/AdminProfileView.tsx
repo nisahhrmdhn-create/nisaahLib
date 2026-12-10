@@ -191,7 +191,7 @@ export function AdminProfileView({
                   {isEn ? 'Start Date' : 'Mulai Bertugas'}
                 </span>
                 <span className="font-medium text-[#2D2226] tabular-nums">
-                  {formatDateId(profile.joinedAt)}
+                  {formatDateId(profile.joinedAt, language)}
                 </span>
               </div>
             </div>

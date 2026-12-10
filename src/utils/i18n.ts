@@ -1,4 +1,4 @@
-import { AppLanguage } from '../types/library';
+import { AppLanguage, BookCategory } from '../types/library';
 
 export interface AppCopy {
   portalUser: string;
@@ -152,6 +152,23 @@ const EN_COPY: AppCopy = {
   },
 };
 
+const EN_CATEGORIES: Record<BookCategory, string> = {
+  Semua: 'All',
+  'Sastra & Puisi': 'Literature & Poetry',
+  Filsafat: 'Philosophy',
+  Arsitektur: 'Architecture',
+  Sejarah: 'History',
+  'Esai & Budaya': 'Essays & Culture',
+};
+
 export function getAppCopy(language: AppLanguage): AppCopy {
   return language === 'en' ? EN_COPY : ID_COPY;
+}
+
+export function getCategoryLabel(
+  category: BookCategory | string,
+  language: AppLanguage
+): string {
+  if (language !== 'en') return category;
+  return EN_CATEGORIES[category as BookCategory] ?? category;
 }

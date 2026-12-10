@@ -177,7 +177,13 @@ export function UserProfileView({
               <div>
                 <p className="text-[#7E656E]">Status</p>
                 <p className="font-semibold text-[#1E6B45] mt-0.5 capitalize">
-                  {profile.status}
+                  {profile.status === 'aktif'
+                    ? isEn
+                      ? 'Active'
+                      : 'Aktif'
+                    : isEn
+                      ? 'Suspended'
+                      : 'Ditangguhkan'}
                 </p>
               </div>
               <div>
@@ -191,7 +197,7 @@ export function UserProfileView({
                   {isEn ? 'Joined' : 'Bergabung'}
                 </p>
                 <p className="font-semibold tabular-nums mt-0.5">
-                  {formatDateId(profile.joinedAt)}
+                  {formatDateId(profile.joinedAt, language)}
                 </p>
               </div>
             </div>

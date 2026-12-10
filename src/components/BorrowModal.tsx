@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
 import { Calendar, X } from 'lucide-react';
-import { Book, LibraryPolicySettings } from '../types/library';
+import { AppLanguage, Book, LibraryPolicySettings } from '../types/library';
 import { addDaysIso, formatDateId, formatRupiah, getTodayIso } from '../utils/formatters';
 import { BookCover } from './BookCover';
 
 interface BorrowModalProps {
+  language?: AppLanguage;
   book: Book | null;
   policy: LibraryPolicySettings;
   onClose: () => void;
@@ -12,11 +13,13 @@ interface BorrowModalProps {
 }
 
 export function BorrowModal({
+  language = 'id',
   book,
   policy,
   onClose,
   onConfirmBorrow,
 }: BorrowModalProps) {
+  const isEn = language === 'en';
   const [durationDays, setDurationDays] = useState(
     Math.min(7, policy.maxLoanDays)
   );
@@ -68,12 +71,12 @@ export function BorrowModal({
             id="borrow-modal-title"
             className="font-serif text-2xl font-semibold text-[#2D2226]"
           >
-            Pinjam Koleksi Buku
+            {isEn ? 'Borrow Collection Book' : 'Pinjam Koleksi Buku'}
           </h2>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Tutup modal peminjaman"
+            aria-label={isEn ? 'Close borrow modal' : 'Tutup modal peminjaman'}
             className="p-2 rounded-xl text-[#6E5A62] hover:bg-[#FAF2F4] cursor-pointer"
           >
             <X className="w-5 h-5" />
@@ -91,14 +94,16 @@ export function BorrowModal({
               </p>
               <p className="text-xs text-[#6E5A62] mb-1">{book.author}</p>
               <p className="text-xs font-medium text-[#1E6B45] tabular-nums">
-                {book.availableStock} dari {book.stock} eksemplar tersedia
+                {isEn
+                  ? `${book.availableStock} of ${book.stock} copies available`
+                  : `${book.availableStock} dari ${book.stock} eksemplar tersedia`}
               </p>
             </div>
           </div>
 
           <div>
             <label className="block text-xs font-semibold tracking-wider uppercase text-[#6E5A62] mb-2">
-              Durasi Peminjaman
+              {isEn ? 'Loan Duration' : 'Durasi Peminjaman'}
             </label>
             <div className="grid grid-cols-3 gap-2">
               {durationChoices.map((days) => (
@@ -112,7 +117,7 @@ export function BorrowModal({
                       : 'bg-[#FFFFFF] border-[#EEDCE2] text-[#5A474E] hover:bg-[#FAF2F4]'
                   }`}
                 >
-                  {days} Hari
+                  {days} {isEn ? 'Days' : 'Hari'}
                 </button>
               ))}
             </div>
@@ -122,22 +127,26 @@ export function BorrowModal({
             <div className="flex items-center justify-between">
               <span className="text-[#6E5A62] flex items-center gap-1.5">
                 <Calendar className="w-4 h-4 text-[#B5536E]" />
-                Tanggal Pinjam
+                {isEn ? 'Borrow Date' : 'Tanggal Pinjam'}
               </span>
               <span className="font-medium text-[#2D2226] tabular-nums">
-                {formatDateId(todayIso)}
+                {formatDateId(todayIso, language)}
               </span>
             </div>
             <div className="flex items-center justify-between">
-              <span className="text-[#6E5A62]">Batas Pengembalian</span>
+              <span className="text-[#6E5A62]">
+                {isEn ? 'Return Deadline' : 'Batas Pengembalian'}
+              </span>
               <span className="font-semibold text-[#2D2226] tabular-nums">
-                {formatDateId(dueIso)}
+                {formatDateId(dueIso, language)}
               </span>
             </div>
             <div className="flex items-center justify-between pt-2 border-t border-[#EEDCE2] text-xs">
-              <span className="text-[#6E5A62]">Ketentuan Denda Keterlambatan</span>
+              <span className="text-[#6E5A62]">
+                {isEn ? 'Late Fine Policy' : 'Ketentuan Denda Keterlambatan'}
+              </span>
               <span className="font-mono font-medium text-[#783447] tabular-nums">
-                {formatRupiah(policy.dailyFineRate)} / hari
+                {formatRupiah(policy.dailyFineRate)} / {isEn ? 'day' : 'hari'}
               </span>
             </div>
           </div>
@@ -147,14 +156,18 @@ export function BorrowModal({
               htmlFor="borrow-notes"
               className="block text-xs font-semibold tracking-wider uppercase text-[#6E5A62] mb-2"
             >
-              Catatan Peminjaman (Opsional)
+              {isEn ? 'Loan Notes (Optional)' : 'Catatan Peminjaman (Opsional)'}
             </label>
             <input
               id="borrow-notes"
               type="text"
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
-              placeholder="Contoh: Untuk bahan riset atau bacaan akhir pekan"
+              placeholder={
+                isEn
+                  ? 'Example: Research material or weekend reading'
+                  : 'Contoh: Untuk bahan riset atau bacaan akhir pekan'
+              }
               className="w-full px-3.5 py-2.5 text-sm bg-[#FDF9FA] border border-[#EEDCE2] rounded-xl text-[#2D2226] placeholder:text-[#9A848D] focus:outline-none focus:border-[#B5536E]"
             />
           </div>
@@ -165,15 +178,19 @@ export function BorrowModal({
               onClick={onClose}
               className="px-4 py-2.5 text-sm font-medium text-[#6E5A62] hover:text-[#2D2226] hover:bg-[#FAF2F4] rounded-xl cursor-pointer"
             >
-              Batal
+              {isEn ? 'Cancel' : 'Batal'}
             </button>
             <button
               type="submit"
               className="px-5 py-2.5 text-sm font-medium text-[#FFFFFF] bg-[#B5536E] hover:bg-[#9E435C] rounded-xl transition-colors cursor-pointer"
             >
               {policy.autoApproveLoans
-                ? 'Konfirmasi Pinjam'
-                : 'Ajukan ke Admin'}
+                ? isEn
+                  ? 'Confirm Borrow'
+                  : 'Konfirmasi Pinjam'
+                : isEn
+                  ? 'Submit to Admin'
+                  : 'Ajukan ke Admin'}
             </button>
           </div>
         </form>

@@ -1,9 +1,11 @@
 import { useEffect } from 'react';
 import { Bookmark, BookMarked, BookOpen, X } from 'lucide-react';
-import { Book, ReadingProgress } from '../types/library';
+import { AppLanguage, Book, ReadingProgress } from '../types/library';
+import { getCategoryLabel } from '../utils/i18n';
 import { BookCover } from './BookCover';
 
 interface BookDetailModalProps {
+  language?: AppLanguage;
   book: Book | null;
   isBookmarked: boolean;
   isBorrowedByUser: boolean;
@@ -15,6 +17,7 @@ interface BookDetailModalProps {
 }
 
 export function BookDetailModal({
+  language = 'id',
   book,
   isBookmarked,
   isBorrowedByUser,
@@ -24,6 +27,8 @@ export function BookDetailModal({
   onBorrowBook,
   onReadChapter,
 }: BookDetailModalProps) {
+  const isEn = language === 'en';
+
   useEffect(() => {
     if (!book) return;
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -53,12 +58,13 @@ export function BookDetailModal({
       >
         <div className="sticky top-0 z-20 flex items-center justify-between px-6 py-4 bg-[#FFFFFF]/95 backdrop-blur-xs border-b border-[#EEDCE2]">
           <p className="font-mono text-xs text-[#6E5A62] tabular-nums">
-            KATALOG {book.catalogNumber} · {book.category.toUpperCase()}
+            {isEn ? 'CATALOG' : 'KATALOG'} {book.catalogNumber} ·{' '}
+            {getCategoryLabel(book.category, language).toUpperCase()}
           </p>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Tutup rincian buku"
+            aria-label={isEn ? 'Close book details' : 'Tutup rincian buku'}
             className="inline-flex items-center justify-center w-10 h-10 rounded-xl text-[#6E5A62] hover:text-[#2D2226] hover:bg-[#FAF2F4] transition-colors cursor-pointer"
           >
             <X className="w-5 h-5" />
@@ -80,8 +86,12 @@ export function BookDetailModal({
                   <BookOpen className="w-4 h-4" />
                   <span>
                     {progress
-                      ? `Lanjutkan (${book.chapters[activeChapterIdx]?.number})`
-                      : 'Baca Daring'}
+                      ? isEn
+                        ? `Continue (${book.chapters[activeChapterIdx]?.number})`
+                        : `Lanjutkan (${book.chapters[activeChapterIdx]?.number})`
+                      : isEn
+                        ? 'Read Online'
+                        : 'Baca Daring'}
                   </span>
                 </button>
 
@@ -103,10 +113,16 @@ export function BookDetailModal({
                   <BookMarked className="w-4 h-4" />
                   <span>
                     {isBorrowedByUser
-                      ? 'Sedang Anda Pinjam'
+                      ? isEn
+                        ? 'Currently Borrowed'
+                        : 'Sedang Anda Pinjam'
                       : book.availableStock <= 0
-                        ? 'Stok Eksemplar Habis'
-                        : `Pinjam Buku (${book.availableStock}/${book.stock})`}
+                        ? isEn
+                          ? 'Out of Stock'
+                          : 'Stok Eksemplar Habis'
+                        : isEn
+                          ? `Borrow Book (${book.availableStock}/${book.stock})`
+                          : `Pinjam Buku (${book.availableStock}/${book.stock})`}
                   </span>
                 </button>
 
@@ -122,7 +138,15 @@ export function BookDetailModal({
                   <Bookmark
                     className={`w-4 h-4 ${isBookmarked ? 'fill-[#B5536E] text-[#B5536E]' : ''}`}
                   />
-                  <span>{isBookmarked ? 'Tersimpan di Rak' : 'Simpan ke Rak'}</span>
+                  <span>
+                    {isBookmarked
+                      ? isEn
+                        ? 'Saved on Shelf'
+                        : 'Tersimpan di Rak'
+                      : isEn
+                        ? 'Save to Shelf'
+                        : 'Simpan ke Rak'}
+                  </span>
                 </button>
               </div>
             </div>
@@ -146,27 +170,39 @@ export function BookDetailModal({
               {/* Archival Accession Metadata Grid */}
               <dl className="grid grid-cols-2 sm:grid-cols-3 gap-x-6 gap-y-4 py-5 border-y border-[#EEDCE2] text-sm mb-7">
                 <div>
-                  <dt className="text-xs text-[#8C767F] mb-0.5">Penulis</dt>
+                  <dt className="text-xs text-[#8C767F] mb-0.5">
+                    {isEn ? 'Author' : 'Penulis'}
+                  </dt>
                   <dd className="font-medium text-[#2D2226]">{book.author}</dd>
                 </div>
                 <div>
-                  <dt className="text-xs text-[#8C767F] mb-0.5">Penerbit</dt>
+                  <dt className="text-xs text-[#8C767F] mb-0.5">
+                    {isEn ? 'Publisher' : 'Penerbit'}
+                  </dt>
                   <dd className="font-medium text-[#2D2226]">{book.publisher}</dd>
                 </div>
                 <div>
-                  <dt className="text-xs text-[#8C767F] mb-0.5">Tahun Terbit</dt>
+                  <dt className="text-xs text-[#8C767F] mb-0.5">
+                    {isEn ? 'Publication Year' : 'Tahun Terbit'}
+                  </dt>
                   <dd className="font-medium text-[#2D2226] tabular-nums">{book.year}</dd>
                 </div>
                 <div>
-                  <dt className="text-xs text-[#8C767F] mb-0.5">Ketersediaan</dt>
+                  <dt className="text-xs text-[#8C767F] mb-0.5">
+                    {isEn ? 'Availability' : 'Ketersediaan'}
+                  </dt>
                   <dd className="font-medium text-[#2D2226] tabular-nums">
-                    {book.availableStock} dari {book.stock} eksemplar
+                    {isEn
+                      ? `${book.availableStock} of ${book.stock} copies`
+                      : `${book.availableStock} dari ${book.stock} eksemplar`}
                   </dd>
                 </div>
                 <div>
-                  <dt className="text-xs text-[#8C767F] mb-0.5">Tebal Naskah</dt>
+                  <dt className="text-xs text-[#8C767F] mb-0.5">
+                    {isEn ? 'Length' : 'Tebal Naskah'}
+                  </dt>
                   <dd className="font-medium text-[#2D2226] tabular-nums">
-                    {book.pages} halaman
+                    {book.pages} {isEn ? 'pages' : 'halaman'}
                   </dd>
                 </div>
                 <div>
@@ -180,7 +216,7 @@ export function BookDetailModal({
               {/* Author Bio */}
               <div className="mb-7">
                 <h3 className="text-xs font-medium tracking-wider uppercase text-[#8C767F] mb-1.5">
-                  Tentang Penulis
+                  {isEn ? 'About the Author' : 'Tentang Penulis'}
                 </h3>
                 <p className="text-sm text-[#6E5A62] leading-relaxed">
                   {book.authorBio}
@@ -190,7 +226,9 @@ export function BookDetailModal({
               {/* Clickable Chapter Index */}
               <div>
                 <h3 className="text-xs font-medium tracking-wider uppercase text-[#8C767F] mb-3">
-                  Daftar Bab ({book.chapters.length} Bagian)
+                  {isEn
+                    ? `Chapters (${book.chapters.length} Sections)`
+                    : `Daftar Bab (${book.chapters.length} Bagian)`}
                 </h3>
                 <div className="divide-y divide-[#F2E3E8] border border-[#EEDCE2] rounded-xl bg-[#FDF9FA]">
                   {book.chapters.map((chapter, index) => {
@@ -214,10 +252,13 @@ export function BookDetailModal({
                         <div className="flex items-center gap-3 shrink-0 text-xs text-[#8C767F] tabular-nums">
                           {isCompleted && (
                             <span className="text-[#1E6B45] font-medium">
-                              Selesai
+                              {isEn ? 'Done' : 'Selesai'}
                             </span>
                           )}
-                          <span>{chapter.readingTimeMinutes} mnt</span>
+                          <span>
+                            {chapter.readingTimeMinutes}{' '}
+                            {isEn ? 'min' : 'mnt'}
+                          </span>
                         </div>
                       </button>
                     );

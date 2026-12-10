@@ -1,9 +1,18 @@
 import { useState } from 'react';
 import { Plus, Search, X } from 'lucide-react';
-import { Book, FineRecord, FineStatus, LoanRecord, LoanStatus, MemberRecord } from '../types/library';
+import {
+  AppLanguage,
+  Book,
+  FineRecord,
+  FineStatus,
+  LoanRecord,
+  LoanStatus,
+  MemberRecord,
+} from '../types/library';
 import { formatDateId, formatRupiah } from '../utils/formatters';
 
 interface AdminLoansViewProps {
+  language?: AppLanguage;
   loans: LoanRecord[];
   books: Book[];
   members: MemberRecord[];
@@ -21,6 +30,7 @@ interface AdminLoansViewProps {
 }
 
 export function AdminLoansView({
+  language = 'id',
   loans,
   books,
   members,
@@ -31,6 +41,7 @@ export function AdminLoansView({
   onExtendLoan,
   onSimulateOverdue,
 }: AdminLoansViewProps) {
+  const isEn = language === 'en';
   const [statusFilter, setStatusFilter] = useState<'semua' | LoanStatus>('semua');
   const [searchQuery, setSearchQuery] = useState('');
   const [newLoanModalOpen, setNewLoanModalOpen] = useState(false);
@@ -62,11 +73,11 @@ export function AdminLoansView({
   });
 
   const filterTabs: { id: 'semua' | LoanStatus; label: string }[] = [
-    { id: 'semua', label: 'Semua' },
-    { id: 'menunggu', label: 'Menunggu' },
-    { id: 'dipinjam', label: 'Dipinjam' },
-    { id: 'terlambat', label: 'Terlambat' },
-    { id: 'dikembalikan', label: 'Dikembalikan' },
+    { id: 'semua', label: isEn ? 'All' : 'Semua' },
+    { id: 'menunggu', label: isEn ? 'Pending' : 'Menunggu' },
+    { id: 'dipinjam', label: isEn ? 'Borrowed' : 'Dipinjam' },
+    { id: 'terlambat', label: isEn ? 'Overdue' : 'Terlambat' },
+    { id: 'dikembalikan', label: isEn ? 'Returned' : 'Dikembalikan' },
   ];
 
   const handleOpenManualLoan = () => {
@@ -119,7 +130,11 @@ export function AdminLoansView({
               type="search"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Cari kode, peminjam, buku..."
+              placeholder={
+                isEn
+                  ? 'Search code, borrower, book...'
+                  : 'Cari kode, peminjam, buku...'
+              }
               className="w-full sm:w-60 pl-9 pr-3 py-2 text-sm bg-[#FFFFFF] border border-[#EEDCE2] rounded-xl text-[#2D2226] focus:outline-none focus:border-[#B5536E]"
             />
           </div>
@@ -131,7 +146,7 @@ export function AdminLoansView({
             className="inline-flex items-center justify-center gap-2 px-4 py-2 text-sm font-medium text-[#FFFFFF] bg-[#7D3148] hover:bg-[#66263A] disabled:opacity-50 rounded-xl cursor-pointer whitespace-nowrap"
           >
             <Plus className="w-4 h-4" />
-            <span>Catat Peminjaman</span>
+            <span>{isEn ? 'Record Loan' : 'Catat Peminjaman'}</span>
           </button>
         </div>
       </div>
@@ -140,12 +155,14 @@ export function AdminLoansView({
         <table className="w-full text-left border-collapse text-sm">
           <thead>
             <tr className="border-b border-[#EEDCE2] text-xs font-medium text-[#8C767F]">
-              <th className="py-3.5 px-5">Kode</th>
-              <th className="py-3.5 px-5">Peminjam</th>
-              <th className="py-3.5 px-5">Judul Buku</th>
-              <th className="py-3.5 px-5">Jatuh Tempo</th>
+              <th className="py-3.5 px-5">{isEn ? 'Code' : 'Kode'}</th>
+              <th className="py-3.5 px-5">{isEn ? 'Borrower' : 'Peminjam'}</th>
+              <th className="py-3.5 px-5">{isEn ? 'Book Title' : 'Judul Buku'}</th>
+              <th className="py-3.5 px-5">{isEn ? 'Due Date' : 'Jatuh Tempo'}</th>
               <th className="py-3.5 px-5">Status</th>
-              <th className="py-3.5 px-5 text-right">Tindakan Admin</th>
+              <th className="py-3.5 px-5 text-right">
+                {isEn ? 'Admin Actions' : 'Tindakan Admin'}
+              </th>
             </tr>
           </thead>
           <tbody className="divide-y divide-[#F4E6EB]">
@@ -155,7 +172,9 @@ export function AdminLoansView({
                   colSpan={6}
                   className="py-8 px-5 text-center text-sm text-[#6E5A62]"
                 >
-                  Tidak ada transaksi peminjaman yang cocok dengan filter ini.
+                  {isEn
+                    ? 'No loan transactions match this filter.'
+                    : 'Tidak ada transaksi peminjaman yang cocok dengan filter ini.'}
                 </td>
               </tr>
             ) : (
@@ -171,7 +190,7 @@ export function AdminLoansView({
                     {getBookTitle(loan.bookId)}
                   </td>
                   <td className="py-3.5 px-5 text-[#6E5A62] tabular-nums whitespace-nowrap">
-                    {formatDateId(loan.dueDate)}
+                    {formatDateId(loan.dueDate, language)}
                   </td>
                   <td className="py-3.5 px-5 whitespace-nowrap">
                     <span
@@ -186,12 +205,20 @@ export function AdminLoansView({
                       }`}
                     >
                       {loan.status === 'dipinjam'
-                        ? 'Dipinjam'
+                        ? isEn
+                          ? 'Borrowed'
+                          : 'Dipinjam'
                         : loan.status === 'menunggu'
-                          ? 'Menunggu'
+                          ? isEn
+                            ? 'Pending'
+                            : 'Menunggu'
                           : loan.status === 'terlambat'
-                            ? 'Terlambat'
-                            : 'Dikembalikan'}
+                            ? isEn
+                              ? 'Overdue'
+                              : 'Terlambat'
+                            : isEn
+                              ? 'Returned'
+                              : 'Dikembalikan'}
                     </span>
                   </td>
                   <td className="py-3.5 px-5 text-right whitespace-nowrap">
@@ -202,7 +229,7 @@ export function AdminLoansView({
                           onClick={() => onApproveLoan(loan.id)}
                           className="px-3 py-1.5 text-xs font-semibold text-[#FFFFFF] bg-[#B5536E] hover:bg-[#9E435C] rounded-lg cursor-pointer"
                         >
-                          Setujui
+                          {isEn ? 'Approve' : 'Setujui'}
                         </button>
                       )}
                       {loan.status === 'dipinjam' && (
@@ -212,14 +239,14 @@ export function AdminLoansView({
                             onClick={() => onExtendLoan(loan.id)}
                             className="px-2.5 py-1.5 text-xs font-medium text-[#6E5A62] bg-[#FAF2F4] hover:bg-[#F3E2E8] rounded-lg cursor-pointer"
                           >
-                            +7 Hari
+                            {isEn ? '+7 Days' : '+7 Hari'}
                           </button>
                           <button
                             type="button"
                             onClick={() => onSimulateOverdue(loan.id)}
                             className="px-2.5 py-1.5 text-xs font-medium text-[#9A5513] bg-[#FDF1E2] hover:bg-[#FAE4C8] rounded-lg cursor-pointer"
                           >
-                            Catat Telat
+                            {isEn ? 'Mark Overdue' : 'Catat Telat'}
                           </button>
                         </>
                       )}
@@ -230,11 +257,13 @@ export function AdminLoansView({
                           onClick={() => onReturnLoan(loan.id)}
                           className="px-3 py-1.5 text-xs font-semibold text-[#2D2226] border border-[#EEDCE2] hover:bg-[#FAF2F4] rounded-lg cursor-pointer"
                         >
-                          Selesai Kembali
+                          {isEn ? 'Complete Return' : 'Selesai Kembali'}
                         </button>
                       )}
                       {loan.status === 'dikembalikan' && (
-                        <span className="text-xs text-[#8C767F]">Arsip</span>
+                        <span className="text-xs text-[#8C767F]">
+                          {isEn ? 'Archived' : 'Arsip'}
+                        </span>
                       )}
                     </div>
                   </td>
@@ -259,12 +288,12 @@ export function AdminLoansView({
           >
             <div className="px-6 py-4 border-b border-[#EEDCE2] flex items-center justify-between">
               <h2 className="font-serif text-2xl font-semibold text-[#2D2226]">
-                Catat Peminjaman Baru
+                {isEn ? 'Record New Loan' : 'Catat Peminjaman Baru'}
               </h2>
               <button
                 type="button"
                 onClick={() => setNewLoanModalOpen(false)}
-                aria-label="Tutup"
+                aria-label={isEn ? 'Close' : 'Tutup'}
                 className="p-2 rounded-xl text-[#6E5A62] hover:bg-[#FAF2F4] cursor-pointer"
               >
                 <X className="w-4 h-4" />
@@ -274,7 +303,7 @@ export function AdminLoansView({
             <form onSubmit={handleManualSubmit} className="p-6 space-y-4">
               <div>
                 <label className="block text-xs font-medium text-[#6E5A62] mb-1">
-                  Pilih Anggota
+                  {isEn ? 'Select Member' : 'Pilih Anggota'}
                 </label>
                 <select
                   value={selectedMemberId}
@@ -291,7 +320,7 @@ export function AdminLoansView({
 
               <div>
                 <label className="block text-xs font-medium text-[#6E5A62] mb-1">
-                  Pilih Buku Tersedia
+                  {isEn ? 'Select Available Book' : 'Pilih Buku Tersedia'}
                 </label>
                 <select
                   value={selectedBookId}
@@ -300,7 +329,7 @@ export function AdminLoansView({
                 >
                   {availableBooks.map((b) => (
                     <option key={b.id} value={b.id}>
-                      {b.title} (Sisa {b.availableStock})
+                      {b.title} ({isEn ? 'Left' : 'Sisa'} {b.availableStock})
                     </option>
                   ))}
                 </select>
@@ -308,7 +337,7 @@ export function AdminLoansView({
 
               <div>
                 <label className="block text-xs font-medium text-[#6E5A62] mb-1">
-                  Durasi Pinjam (Hari)
+                  {isEn ? 'Loan Duration (Days)' : 'Durasi Pinjam (Hari)'}
                 </label>
                 <input
                   type="number"
@@ -322,13 +351,19 @@ export function AdminLoansView({
 
               <div>
                 <label className="block text-xs font-medium text-[#6E5A62] mb-1">
-                  Catatan Petugas (Opsional)
+                  {isEn
+                    ? 'Staff Notes (Optional)'
+                    : 'Catatan Petugas (Opsional)'}
                 </label>
                 <input
                   type="text"
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
-                  placeholder="Contoh: Pinjaman layanan meja sirkulasi"
+                  placeholder={
+                    isEn
+                      ? 'Example: Circulation desk request'
+                      : 'Contoh: Pinjaman layanan meja sirkulasi'
+                  }
                   className="w-full px-3.5 py-2.5 text-sm bg-[#FDF9FA] border border-[#EEDCE2] rounded-xl focus:outline-none focus:border-[#B5536E]"
                 />
               </div>
@@ -339,13 +374,13 @@ export function AdminLoansView({
                   onClick={() => setNewLoanModalOpen(false)}
                   className="px-4 py-2 text-sm font-medium text-[#6E5A62] hover:bg-[#FAF2F4] rounded-xl cursor-pointer"
                 >
-                  Batal
+                  {isEn ? 'Cancel' : 'Batal'}
                 </button>
                 <button
                   type="submit"
                   className="px-5 py-2 text-sm font-medium text-[#FFFFFF] bg-[#7D3148] hover:bg-[#66263A] rounded-xl cursor-pointer"
                 >
-                  Simpan Peminjaman
+                  {isEn ? 'Save Loan' : 'Simpan Peminjaman'}
                 </button>
               </div>
             </form>
@@ -357,6 +392,7 @@ export function AdminLoansView({
 }
 
 interface AdminFinesViewProps {
+  language?: AppLanguage;
   fines: FineRecord[];
   books: Book[];
   onMarkFinePaid: (fineId: string) => void;
@@ -364,11 +400,13 @@ interface AdminFinesViewProps {
 }
 
 export function AdminFinesView({
+  language = 'id',
   fines,
   books,
   onMarkFinePaid,
   onWaiveFine,
 }: AdminFinesViewProps) {
+  const isEn = language === 'en';
   const [statusFilter, setStatusFilter] = useState<'semua' | FineStatus>('semua');
 
   const unpaidTotal = fines
@@ -389,33 +427,37 @@ export function AdminFinesView({
     <div className="space-y-6">
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div className="bg-[#FFFFFF] border border-[#EEDCE2] rounded-2xl p-5">
-          <p className="text-xs text-[#8C767F]">Piutang Denda Belum Lunas</p>
+          <p className="text-xs text-[#8C767F]">
+            {isEn ? 'Unpaid Fines Receivable' : 'Piutang Denda Belum Lunas'}
+          </p>
           <p className="font-serif text-3xl font-semibold text-[#A62639] tabular-nums mt-1">
             {formatRupiah(unpaidTotal)}
           </p>
         </div>
         <div className="bg-[#FFFFFF] border border-[#EEDCE2] rounded-2xl p-5">
-          <p className="text-xs text-[#8C767F]">Total Denda Terbayar</p>
+          <p className="text-xs text-[#8C767F]">
+            {isEn ? 'Total Collected Fines' : 'Total Denda Terbayar'}
+          </p>
           <p className="font-serif text-3xl font-semibold text-[#1E6B45] tabular-nums mt-1">
             {formatRupiah(paidTotal)}
           </p>
         </div>
       </div>
 
-      <div className="inline-flex items-center gap-1 p-1 bg-[#F4E4E9] rounded-xl">
+      <div className="inline-flex items-center gap-1 p-1 bg-[#F4E4E9] rounded-xl overflow-x-auto">
         {(
           [
-            { id: 'semua', label: 'Semua' },
-            { id: 'belum_lunas', label: 'Belum Lunas' },
-            { id: 'lunas', label: 'Lunas' },
-            { id: 'dibebaskan', label: 'Dibebaskan' },
+            { id: 'semua', label: isEn ? 'All' : 'Semua' },
+            { id: 'belum_lunas', label: isEn ? 'Unpaid' : 'Belum Lunas' },
+            { id: 'lunas', label: isEn ? 'Paid' : 'Lunas' },
+            { id: 'dibebaskan', label: isEn ? 'Waived' : 'Dibebaskan' },
           ] as { id: 'semua' | FineStatus; label: string }[]
         ).map((tab) => (
           <button
             key={tab.id}
             type="button"
             onClick={() => setStatusFilter(tab.id)}
-            className={`px-3.5 py-1.5 text-xs sm:text-sm font-medium rounded-lg transition-colors cursor-pointer ${
+            className={`px-3.5 py-1.5 text-xs sm:text-sm font-medium rounded-lg transition-colors whitespace-nowrap cursor-pointer ${
               statusFilter === tab.id
                 ? 'bg-[#FFFFFF] text-[#2D2226] shadow-xs'
                 : 'text-[#6E5A62] hover:text-[#2D2226]'
@@ -430,13 +472,21 @@ export function AdminFinesView({
         <table className="w-full text-left border-collapse text-sm">
           <thead>
             <tr className="border-b border-[#EEDCE2] text-xs font-medium text-[#8C767F]">
-              <th className="py-3.5 px-5">No. Tagihan</th>
-              <th className="py-3.5 px-5">Anggota</th>
-              <th className="py-3.5 px-5">Buku</th>
-              <th className="py-3.5 px-5 text-right">Terlambat</th>
-              <th className="py-3.5 px-5 text-right">Nominal</th>
+              <th className="py-3.5 px-5">
+                {isEn ? 'Bill No.' : 'No. Tagihan'}
+              </th>
+              <th className="py-3.5 px-5">{isEn ? 'Member' : 'Anggota'}</th>
+              <th className="py-3.5 px-5">{isEn ? 'Book' : 'Buku'}</th>
+              <th className="py-3.5 px-5 text-right">
+                {isEn ? 'Overdue' : 'Terlambat'}
+              </th>
+              <th className="py-3.5 px-5 text-right">
+                {isEn ? 'Amount' : 'Nominal'}
+              </th>
               <th className="py-3.5 px-5">Status</th>
-              <th className="py-3.5 px-5 text-right">Aksi Admin</th>
+              <th className="py-3.5 px-5 text-right">
+                {isEn ? 'Admin Actions' : 'Aksi Admin'}
+              </th>
             </tr>
           </thead>
           <tbody className="divide-y divide-[#F4E6EB]">
@@ -452,7 +502,8 @@ export function AdminFinesView({
                   {getBookTitle(fine.bookId)}
                 </td>
                 <td className="py-3.5 px-5 text-right text-[#6E5A62] tabular-nums whitespace-nowrap">
-                  {fine.daysLate} hari
+                  {fine.daysLate}{' '}
+                  {isEn ? (fine.daysLate === 1 ? 'day' : 'days') : 'hari'}
                 </td>
                 <td className="py-3.5 px-5 text-right font-mono font-semibold text-[#2D2226] tabular-nums whitespace-nowrap">
                   {formatRupiah(fine.amount)}
@@ -468,10 +519,16 @@ export function AdminFinesView({
                     }`}
                   >
                     {fine.status === 'belum_lunas'
-                      ? 'Belum Lunas'
+                      ? isEn
+                        ? 'Unpaid'
+                        : 'Belum Lunas'
                       : fine.status === 'lunas'
-                        ? 'Lunas'
-                        : 'Dibebaskan'}
+                        ? isEn
+                          ? 'Paid'
+                          : 'Lunas'
+                        : isEn
+                          ? 'Waived'
+                          : 'Dibebaskan'}
                   </span>
                 </td>
                 <td className="py-3.5 px-5 text-right whitespace-nowrap">
@@ -482,18 +539,20 @@ export function AdminFinesView({
                         onClick={() => onMarkFinePaid(fine.id)}
                         className="px-3 py-1.5 text-xs font-semibold text-[#FFFFFF] bg-[#B5536E] hover:bg-[#9E435C] rounded-lg cursor-pointer"
                       >
-                        Tandai Lunas
+                        {isEn ? 'Mark Paid' : 'Tandai Lunas'}
                       </button>
                       <button
                         type="button"
                         onClick={() => onWaiveFine(fine.id)}
                         className="px-2.5 py-1.5 text-xs font-medium text-[#6E5A62] bg-[#FAF2F4] hover:bg-[#F3E2E8] rounded-lg cursor-pointer"
                       >
-                        Bebaskan
+                        {isEn ? 'Waive' : 'Bebaskan'}
                       </button>
                     </div>
                   ) : (
-                    <span className="text-xs text-[#8C767F]">Selesai</span>
+                    <span className="text-xs text-[#8C767F]">
+                      {isEn ? 'Settled' : 'Selesai'}
+                    </span>
                   )}
                 </td>
               </tr>
@@ -506,16 +565,19 @@ export function AdminFinesView({
 }
 
 interface AdminMembersViewProps {
+  language?: AppLanguage;
   members: MemberRecord[];
   onToggleMemberStatus: (memberId: string) => void;
   onAddMember: (name: string, email: string) => void;
 }
 
 export function AdminMembersView({
+  language = 'id',
   members,
   onToggleMemberStatus,
   onAddMember,
 }: AdminMembersViewProps) {
+  const isEn = language === 'en';
   const [addModalOpen, setAddModalOpen] = useState(false);
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -533,15 +595,25 @@ export function AdminMembersView({
     <div className="space-y-6">
       <div className="flex items-center justify-between gap-4">
         <p className="text-sm text-[#6E5A62] tabular-nums">
-          Total <strong className="text-[#2D2226]">{members.length}</strong> anggota terdaftar
+          {isEn ? (
+            <>
+              Total <strong className="text-[#2D2226]">{members.length}</strong>{' '}
+              registered members
+            </>
+          ) : (
+            <>
+              Total <strong className="text-[#2D2226]">{members.length}</strong>{' '}
+              anggota terdaftar
+            </>
+          )}
         </p>
         <button
           type="button"
           onClick={() => setAddModalOpen(true)}
-          className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-[#FFFFFF] bg-[#7D3148] hover:bg-[#66263A] rounded-xl cursor-pointer"
+          className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-[#FFFFFF] bg-[#7D3148] hover:bg-[#66263A] rounded-xl cursor-pointer whitespace-nowrap"
         >
           <Plus className="w-4 h-4" />
-          <span>Tambah Anggota</span>
+          <span>{isEn ? 'Add Member' : 'Tambah Anggota'}</span>
         </button>
       </div>
 
@@ -549,13 +621,21 @@ export function AdminMembersView({
         <table className="w-full text-left border-collapse text-sm">
           <thead>
             <tr className="border-b border-[#EEDCE2] text-xs font-medium text-[#8C767F]">
-              <th className="py-3.5 px-5">ID Anggota</th>
-              <th className="py-3.5 px-5">Nama Lengkap</th>
+              <th className="py-3.5 px-5">
+                {isEn ? 'Member ID' : 'ID Anggota'}
+              </th>
+              <th className="py-3.5 px-5">
+                {isEn ? 'Full Name' : 'Nama Lengkap'}
+              </th>
               <th className="py-3.5 px-5">Email</th>
-              <th className="py-3.5 px-5">Bergabung</th>
-              <th className="py-3.5 px-5 text-right">Pinjaman Aktif</th>
+              <th className="py-3.5 px-5">{isEn ? 'Joined' : 'Bergabung'}</th>
+              <th className="py-3.5 px-5 text-right">
+                {isEn ? 'Active Loans' : 'Pinjaman Aktif'}
+              </th>
               <th className="py-3.5 px-5">Status</th>
-              <th className="py-3.5 px-5 text-right">Kelola</th>
+              <th className="py-3.5 px-5 text-right">
+                {isEn ? 'Manage' : 'Kelola'}
+              </th>
             </tr>
           </thead>
           <tbody className="divide-y divide-[#F4E6EB]">
@@ -569,7 +649,7 @@ export function AdminMembersView({
                 </td>
                 <td className="py-3.5 px-5 text-[#6E5A62]">{member.email}</td>
                 <td className="py-3.5 px-5 text-[#6E5A62] tabular-nums whitespace-nowrap">
-                  {formatDateId(member.joinedAt)}
+                  {formatDateId(member.joinedAt, language)}
                 </td>
                 <td className="py-3.5 px-5 text-right font-mono tabular-nums">
                   {member.activeLoansCount}
@@ -582,7 +662,13 @@ export function AdminMembersView({
                         : 'bg-[#FDE8EA] text-[#A62639]'
                     }`}
                   >
-                    {member.status === 'aktif' ? 'Aktif' : 'Ditangguhkan'}
+                    {member.status === 'aktif'
+                      ? isEn
+                        ? 'Active'
+                        : 'Aktif'
+                      : isEn
+                        ? 'Suspended'
+                        : 'Ditangguhkan'}
                   </span>
                 </td>
                 <td className="py-3.5 px-5 text-right whitespace-nowrap">
@@ -591,7 +677,13 @@ export function AdminMembersView({
                     onClick={() => onToggleMemberStatus(member.id)}
                     className="px-3 py-1.5 text-xs font-medium text-[#5A474E] bg-[#FAF2F4] hover:bg-[#F3E2E8] border border-[#EEDCE2] rounded-lg cursor-pointer"
                   >
-                    {member.status === 'aktif' ? 'Tangguhkan' : 'Aktifkan'}
+                    {member.status === 'aktif'
+                      ? isEn
+                        ? 'Suspend'
+                        : 'Tangguhkan'
+                      : isEn
+                        ? 'Activate'
+                        : 'Aktifkan'}
                   </button>
                 </td>
               </tr>
@@ -613,12 +705,12 @@ export function AdminMembersView({
           >
             <div className="px-6 py-4 border-b border-[#EEDCE2] flex items-center justify-between">
               <h2 className="font-serif text-2xl font-semibold text-[#2D2226]">
-                Daftarkan Anggota Baru
+                {isEn ? 'Register New Member' : 'Daftarkan Anggota Baru'}
               </h2>
               <button
                 type="button"
                 onClick={() => setAddModalOpen(false)}
-                aria-label="Tutup"
+                aria-label={isEn ? 'Close' : 'Tutup'}
                 className="p-2 rounded-xl text-[#6E5A62] hover:bg-[#FAF2F4] cursor-pointer"
               >
                 <X className="w-4 h-4" />
@@ -627,20 +719,22 @@ export function AdminMembersView({
             <form onSubmit={handleSubmit} className="p-6 space-y-4">
               <div>
                 <label className="block text-xs font-medium text-[#6E5A62] mb-1">
-                  Nama Lengkap
+                  {isEn ? 'Full Name' : 'Nama Lengkap'}
                 </label>
                 <input
                   type="text"
                   required
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  placeholder="Contoh: Kirana Maharani"
+                  placeholder={
+                    isEn ? 'Example: Kirana Maharani' : 'Contoh: Kirana Maharani'
+                  }
                   className="w-full px-3.5 py-2.5 text-sm bg-[#FDF9FA] border border-[#EEDCE2] rounded-xl focus:outline-none focus:border-[#B5536E]"
                 />
               </div>
               <div>
                 <label className="block text-xs font-medium text-[#6E5A62] mb-1">
-                  Alamat Email
+                  {isEn ? 'Email Address' : 'Alamat Email'}
                 </label>
                 <input
                   type="email"
@@ -657,13 +751,13 @@ export function AdminMembersView({
                   onClick={() => setAddModalOpen(false)}
                   className="px-4 py-2 text-sm font-medium text-[#6E5A62] hover:bg-[#FAF2F4] rounded-xl cursor-pointer"
                 >
-                  Batal
+                  {isEn ? 'Cancel' : 'Batal'}
                 </button>
                 <button
                   type="submit"
                   className="px-5 py-2 text-sm font-medium text-[#FFFFFF] bg-[#7D3148] hover:bg-[#66263A] rounded-xl cursor-pointer"
                 >
-                  Simpan Anggota
+                  {isEn ? 'Save Member' : 'Simpan Anggota'}
                 </button>
               </div>
             </form>

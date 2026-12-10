@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { BOOK_CATEGORIES } from '../data/books';
 import { AppLanguage, Book, BookCategory } from '../types/library';
+import { getCategoryLabel } from '../utils/i18n';
 import { readImageFileAsDataUrl } from '../utils/imageUpload';
 import { CoverCropModal } from './CoverCropModal';
 
@@ -383,7 +384,7 @@ export function AdminBooksView({
                   : 'bg-[#FFFFFF] text-[#6E5A62] border-[#EEDCE2] hover:bg-[#FAF2F4]'
               }`}
             >
-              {cat}
+              {getCategoryLabel(cat, language)}
             </button>
           ))}
         </div>
@@ -455,13 +456,13 @@ export function AdminBooksView({
                           {book.title}
                         </p>
                         <p className="text-xs text-[#6E5A62] truncate">
-                          {book.author} · {book.pages} hlm
+                          {book.author} · {book.pages} {isEn ? 'p.' : 'hlm'}
                         </p>
                       </div>
                     </div>
                   </td>
                   <td className="py-3.5 px-5 text-[#6E5A62] whitespace-nowrap">
-                    {book.category}
+                    {getCategoryLabel(book.category, language)}
                   </td>
                   <td className="py-3.5 px-5 font-mono text-xs text-[#6E5A62] whitespace-nowrap">
                     {book.isbn}
@@ -746,7 +747,7 @@ export function AdminBooksView({
                   >
                     {VALID_CATEGORIES.map((cat) => (
                       <option key={cat} value={cat}>
-                        {cat}
+                        {getCategoryLabel(cat, language)}
                       </option>
                     ))}
                   </select>

@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import { AlertTriangle, CheckCircle2, CreditCard, Receipt, X } from 'lucide-react';
-import { Book, FineRecord, LibraryPolicySettings } from '../types/library';
+import { AppLanguage, Book, FineRecord, LibraryPolicySettings } from '../types/library';
 import { formatDateId, formatRupiah } from '../utils/formatters';
 
 interface UserFinesViewProps {
+  language?: AppLanguage;
   fines: FineRecord[];
   books: Book[];
   policy: LibraryPolicySettings;
@@ -11,11 +12,13 @@ interface UserFinesViewProps {
 }
 
 export function UserFinesView({
+  language = 'id',
   fines,
   books,
   policy,
   onPayFine,
 }: UserFinesViewProps) {
+  const isEn = language === 'en';
   const [payingFine, setPayingFine] = useState<FineRecord | null>(null);
   const [paymentMethod, setPaymentMethod] = useState('QRIS Pustaka');
 
@@ -34,7 +37,9 @@ export function UserFinesView({
       {/* KPI Strip */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <div className="bg-[#FFFFFF] border border-[#EEDCE2] rounded-2xl p-5">
-          <p className="text-xs text-[#8C767F]">Total Tagihan Aktif</p>
+          <p className="text-xs text-[#8C767F]">
+            {isEn ? 'Total Unpaid Balance' : 'Total Tagihan Aktif'}
+          </p>
           <p
             className={`font-serif text-3xl font-semibold tabular-nums mt-1 ${
               totalUnpaid > 0 ? 'text-[#A62639]' : 'text-[#1E6B45]'
@@ -43,31 +48,43 @@ export function UserFinesView({
             {formatRupiah(totalUnpaid)}
           </p>
           <p className="text-xs text-[#6E5A62] mt-1 tabular-nums">
-            {unpaidFines.length} tagihan belum dilunasi
+            {isEn
+              ? `${unpaidFines.length} unpaid ${unpaidFines.length === 1 ? 'bill' : 'bills'}`
+              : `${unpaidFines.length} tagihan belum dilunasi`}
           </p>
         </div>
 
         <div className="bg-[#FFFFFF] border border-[#EEDCE2] rounded-2xl p-5">
-          <p className="text-xs text-[#8C767F]">Tarif Denda Berlaku</p>
+          <p className="text-xs text-[#8C767F]">
+            {isEn ? 'Current Fine Rate' : 'Tarif Denda Berlaku'}
+          </p>
           <p className="font-serif text-3xl font-semibold text-[#2D2226] tabular-nums mt-1">
             {formatRupiah(policy.dailyFineRate)}
           </p>
-          <p className="text-xs text-[#6E5A62] mt-1">Per hari keterlambatan per buku</p>
+          <p className="text-xs text-[#6E5A62] mt-1">
+            {isEn
+              ? 'Per overdue day per book'
+              : 'Per hari keterlambatan per buku'}
+          </p>
         </div>
 
         <div className="bg-[#FFFFFF] border border-[#EEDCE2] rounded-2xl p-5">
-          <p className="text-xs text-[#8C767F]">Total Denda Terbayar</p>
+          <p className="text-xs text-[#8C767F]">
+            {isEn ? 'Total Fines Paid' : 'Total Denda Terbayar'}
+          </p>
           <p className="font-serif text-3xl font-semibold text-[#2D2226] tabular-nums mt-1">
             {formatRupiah(totalPaid)}
           </p>
-          <p className="text-xs text-[#6E5A62] mt-1">Riwayat pembayaran lunas</p>
+          <p className="text-xs text-[#6E5A62] mt-1">
+            {isEn ? 'Settled payment history' : 'Riwayat pembayaran lunas'}
+          </p>
         </div>
       </div>
 
       {/* Unpaid Fines */}
       <section className="space-y-4">
         <h2 className="font-serif text-2xl font-semibold text-[#2D2226]">
-          Tagihan Belum Lunas
+          {isEn ? 'Unpaid Bills' : 'Tagihan Belum Lunas'}
         </h2>
 
         {unpaidFines.length === 0 ? (
@@ -77,10 +94,14 @@ export function UserFinesView({
             </div>
             <div>
               <p className="font-medium text-[#2D2226]">
-                Tidak ada denda aktif saat ini
+                {isEn
+                  ? 'No active fines at the moment'
+                  : 'Tidak ada denda aktif saat ini'}
               </p>
               <p className="text-sm text-[#6E5A62]">
-                Semua pengembalian buku Anda berada dalam kondisi tepat waktu atau sudah lunas.
+                {isEn
+                  ? 'All of your book returns are on time or already settled.'
+                  : 'Semua pengembalian buku Anda berada dalam kondisi tepat waktu atau sudah lunas.'}
               </p>
             </div>
           </div>
@@ -99,24 +120,31 @@ export function UserFinesView({
                     <div className="flex flex-wrap items-center gap-2 text-xs text-[#8C767F] mb-1">
                       <span className="font-mono tabular-nums">{fine.id}</span>
                       <span aria-hidden="true">·</span>
-                      <span>Pinjaman {fine.loanId}</span>
+                      <span>
+                        {isEn ? `Loan ${fine.loanId}` : `Pinjaman ${fine.loanId}`}
+                      </span>
                       <span aria-hidden="true">·</span>
                       <span className="tabular-nums">
-                        Diterbitkan {formatDateId(fine.createdAt)}
+                        {isEn ? 'Issued' : 'Diterbitkan'}{' '}
+                        {formatDateId(fine.createdAt, language)}
                       </span>
                     </div>
                     <h3 className="font-serif text-xl font-semibold text-[#2D2226]">
                       {getBookTitle(fine.bookId)}
                     </h3>
                     <p className="text-sm text-[#6E5A62] mt-0.5 tabular-nums">
-                      Terlambat {fine.daysLate} hari × {formatRupiah(fine.dailyRate)} / hari
+                      {isEn
+                        ? `Overdue ${fine.daysLate} ${fine.daysLate === 1 ? 'day' : 'days'} × ${formatRupiah(fine.dailyRate)} / day`
+                        : `Terlambat ${fine.daysLate} hari × ${formatRupiah(fine.dailyRate)} / hari`}
                     </p>
                   </div>
                 </div>
 
                 <div className="flex items-center justify-between sm:justify-end gap-4 shrink-0">
                   <div className="text-left sm:text-right">
-                    <p className="text-xs text-[#8C767F]">Nominal</p>
+                    <p className="text-xs text-[#8C767F]">
+                      {isEn ? 'Amount' : 'Nominal'}
+                    </p>
                     <p className="font-mono text-lg font-semibold text-[#A62639] tabular-nums">
                       {formatRupiah(fine.amount)}
                     </p>
@@ -128,7 +156,7 @@ export function UserFinesView({
                     className="inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium text-[#FFFFFF] bg-[#B5536E] hover:bg-[#9E435C] rounded-xl cursor-pointer whitespace-nowrap"
                   >
                     <CreditCard className="w-4 h-4" />
-                    <span>Bayar Denda</span>
+                    <span>{isEn ? 'Pay Fine' : 'Bayar Denda'}</span>
                   </button>
                 </div>
               </div>
@@ -140,23 +168,31 @@ export function UserFinesView({
       {/* Settled Fine History */}
       <section className="space-y-4">
         <h2 className="font-serif text-2xl font-semibold text-[#2D2226]">
-          Riwayat Penyelesaian Denda
+          {isEn ? 'Fine Settlement History' : 'Riwayat Penyelesaian Denda'}
         </h2>
 
         {settledFines.length === 0 ? (
           <div className="bg-[#FFFFFF] border border-[#EEDCE2] rounded-2xl p-6 text-sm text-[#6E5A62]">
-            Belum ada riwayat pembayaran denda.
+            {isEn
+              ? 'No fine payment history yet.'
+              : 'Belum ada riwayat pembayaran denda.'}
           </div>
         ) : (
           <div className="bg-[#FFFFFF] border border-[#EEDCE2] rounded-2xl overflow-x-auto">
             <table className="w-full text-left border-collapse text-sm">
               <thead>
                 <tr className="border-b border-[#EEDCE2] text-xs font-medium text-[#8C767F]">
-                  <th className="py-3.5 px-5">No. Tagihan</th>
-                  <th className="py-3.5 px-5">Buku</th>
-                  <th className="py-3.5 px-5">Keterlambatan</th>
-                  <th className="py-3.5 px-5 text-right">Nominal</th>
-                  <th className="py-3.5 px-5">Metode</th>
+                  <th className="py-3.5 px-5">
+                    {isEn ? 'Bill No.' : 'No. Tagihan'}
+                  </th>
+                  <th className="py-3.5 px-5">{isEn ? 'Book' : 'Buku'}</th>
+                  <th className="py-3.5 px-5">
+                    {isEn ? 'Days Late' : 'Keterlambatan'}
+                  </th>
+                  <th className="py-3.5 px-5 text-right">
+                    {isEn ? 'Amount' : 'Nominal'}
+                  </th>
+                  <th className="py-3.5 px-5">{isEn ? 'Method' : 'Metode'}</th>
                   <th className="py-3.5 px-5">Status</th>
                 </tr>
               </thead>
@@ -170,13 +206,15 @@ export function UserFinesView({
                       {getBookTitle(fine.bookId)}
                     </td>
                     <td className="py-3.5 px-5 text-[#6E5A62] tabular-nums whitespace-nowrap">
-                      {fine.daysLate} hari
+                      {fine.daysLate}{' '}
+                      {isEn ? (fine.daysLate === 1 ? 'day' : 'days') : 'hari'}
                     </td>
                     <td className="py-3.5 px-5 font-mono text-right text-[#2D2226] tabular-nums whitespace-nowrap">
                       {formatRupiah(fine.amount)}
                     </td>
                     <td className="py-3.5 px-5 text-[#6E5A62] whitespace-nowrap">
-                      {fine.paymentMethod ?? 'Kebijakan Admin'}
+                      {fine.paymentMethod ??
+                        (isEn ? 'Admin Policy' : 'Kebijakan Admin')}
                     </td>
                     <td className="py-3.5 px-5 whitespace-nowrap">
                       <span
@@ -186,7 +224,13 @@ export function UserFinesView({
                             : 'bg-[#FAF2F4] text-[#6E5A62]'
                         }`}
                       >
-                        {fine.status === 'lunas' ? 'Lunas' : 'Dibebaskan'}
+                        {fine.status === 'lunas'
+                          ? isEn
+                            ? 'Paid'
+                            : 'Lunas'
+                          : isEn
+                            ? 'Waived'
+                            : 'Dibebaskan'}
                       </span>
                     </td>
                   </tr>
@@ -213,13 +257,13 @@ export function UserFinesView({
               <div className="flex items-center gap-2">
                 <Receipt className="w-4 h-4 text-[#B5536E]" />
                 <h3 className="font-serif text-xl font-semibold text-[#2D2226]">
-                  Pembayaran Denda
+                  {isEn ? 'Fine Payment' : 'Pembayaran Denda'}
                 </h3>
               </div>
               <button
                 type="button"
                 onClick={() => setPayingFine(null)}
-                aria-label="Tutup"
+                aria-label={isEn ? 'Close' : 'Tutup'}
                 className="p-1.5 rounded-lg text-[#6E5A62] hover:bg-[#FAF2F4] cursor-pointer"
               >
                 <X className="w-4 h-4" />
@@ -235,31 +279,38 @@ export function UserFinesView({
                   {formatRupiah(payingFine.amount)}
                 </p>
                 <p className="text-xs text-[#6E5A62] tabular-nums">
-                  Keterlambatan {payingFine.daysLate} hari
+                  {isEn
+                    ? `${payingFine.daysLate} ${payingFine.daysLate === 1 ? 'day' : 'days'} overdue`
+                    : `Keterlambatan ${payingFine.daysLate} hari`}
                 </p>
               </div>
 
               <div>
                 <p className="text-xs font-semibold tracking-wider uppercase text-[#6E5A62] mb-2">
-                  Pilih Metode Pembayaran
+                  {isEn ? 'Select Payment Method' : 'Pilih Metode Pembayaran'}
                 </p>
                 <div className="space-y-2">
-                  {['QRIS Pustaka', 'Virtual Account BCA', 'Saldo Dompet Digital'].map(
-                    (method) => (
-                      <button
-                        key={method}
-                        type="button"
-                        onClick={() => setPaymentMethod(method)}
-                        className={`w-full text-left px-4 py-3 text-sm font-medium rounded-xl border transition-colors cursor-pointer ${
-                          paymentMethod === method
-                            ? 'bg-[#FAF2F4] border-[#B5536E] text-[#2D2226]'
-                            : 'bg-[#FFFFFF] border-[#EEDCE2] text-[#6E5A62] hover:bg-[#FDF9FA]'
-                        }`}
-                      >
-                        {method}
-                      </button>
-                    )
-                  )}
+                  {[
+                    { id: 'QRIS Pustaka', label: 'QRIS Pustaka' },
+                    { id: 'Virtual Account BCA', label: 'Virtual Account BCA' },
+                    {
+                      id: 'Saldo Dompet Digital',
+                      label: isEn ? 'E-Wallet Balance' : 'Saldo Dompet Digital',
+                    },
+                  ].map((method) => (
+                    <button
+                      key={method.id}
+                      type="button"
+                      onClick={() => setPaymentMethod(method.id)}
+                      className={`w-full text-left px-4 py-3 text-sm font-medium rounded-xl border transition-colors cursor-pointer ${
+                        paymentMethod === method.id
+                          ? 'bg-[#FAF2F4] border-[#B5536E] text-[#2D2226]'
+                          : 'bg-[#FFFFFF] border-[#EEDCE2] text-[#6E5A62] hover:bg-[#FDF9FA]'
+                      }`}
+                    >
+                      {method.label}
+                    </button>
+                  ))}
                 </div>
               </div>
 
@@ -269,7 +320,7 @@ export function UserFinesView({
                   onClick={() => setPayingFine(null)}
                   className="px-4 py-2.5 text-sm font-medium text-[#6E5A62] hover:bg-[#FAF2F4] rounded-xl cursor-pointer"
                 >
-                  Batal
+                  {isEn ? 'Cancel' : 'Batal'}
                 </button>
                 <button
                   type="button"
@@ -279,7 +330,7 @@ export function UserFinesView({
                   }}
                   className="px-5 py-2.5 text-sm font-medium text-[#FFFFFF] bg-[#B5536E] hover:bg-[#9E435C] rounded-xl cursor-pointer"
                 >
-                  Konfirmasi Bayar
+                  {isEn ? 'Confirm Payment' : 'Konfirmasi Bayar'}
                 </button>
               </div>
             </div>

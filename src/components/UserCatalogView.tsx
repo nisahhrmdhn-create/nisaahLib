@@ -1,6 +1,7 @@
 import { Bookmark, BookMarked, BookOpen, Search, X } from 'lucide-react';
 import { BOOK_CATEGORIES, HERO_LIBRARY_IMAGE } from '../data/books';
 import {
+  AppLanguage,
   Book,
   BookCategory,
   LoanRecord,
@@ -9,9 +10,11 @@ import {
   UserProfile,
 } from '../types/library';
 import { formatRupiah } from '../utils/formatters';
+import { getCategoryLabel } from '../utils/i18n';
 import { BookCover } from './BookCover';
 
 interface UserCatalogViewProps {
+  language?: AppLanguage;
   books: Book[];
   allBooksCount: number;
   userProfile: UserProfile;
@@ -34,6 +37,7 @@ interface UserCatalogViewProps {
 }
 
 export function UserCatalogView({
+  language = 'id',
   books,
   allBooksCount,
   userProfile,
@@ -54,11 +58,13 @@ export function UserCatalogView({
   onNavigateLoans,
   onNavigateFines,
 }: UserCatalogViewProps) {
+  const isEn = language === 'en';
   const activeBookIds = new Set(
     activeLoans
       .filter((l) => l.status !== 'dikembalikan')
       .map((l) => l.bookId)
   );
+  const activeCount = activeLoans.filter((l) => l.status !== 'dikembalikan').length;
 
   return (
     <div className="space-y-8">
@@ -68,22 +74,30 @@ export function UserCatalogView({
           <div className="lg:col-span-7 p-6 sm:p-8 lg:p-10 flex flex-col justify-between">
             <div>
               <p className="text-xs font-medium tracking-widest uppercase text-[#9A5268] mb-3">
-                Selamat Datang, {userProfile.name}
+                {isEn
+                  ? `Welcome back, ${userProfile.name}`
+                  : `Selamat Datang, ${userProfile.name}`}
               </p>
               <h2 className="font-serif text-3xl sm:text-4xl lg:text-[2.75rem] font-semibold text-[#2D2226] leading-[1.12] editorial-balance mb-4">
-                Ruang Baca & Peminjaman Buku Daring
+                {isEn
+                  ? 'Digital Reading Room & Online Book Borrowing'
+                  : 'Ruang Baca & Peminjaman Buku Daring'}
               </h2>
               <p className="text-sm sm:text-base text-[#6E5A62] leading-relaxed max-w-xl mb-6">
-                Nikmati koleksi buku pilihan dalam suasana pastel yang lembut dan nyaman. Anda dapat membaca langsung secara daring atau meminjam eksemplar digital ke daftar pinjaman Anda.
+                {isEn
+                  ? 'Enjoy a curated collection in a calm pastel atmosphere. Read directly online or borrow digital copies to your active loan shelf.'
+                  : 'Nikmati koleksi buku pilihan dalam suasana pastel yang lembut dan nyaman. Anda dapat membaca langsung secara daring atau meminjam eksemplar digital ke daftar pinjaman Anda.'}
               </p>
             </div>
 
             {/* Quick Personal Status Strip */}
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-5 border-t border-[#F2E3E8]">
               <div>
-                <p className="text-xs text-[#8C767F]">Koleksi Tersedia</p>
+                <p className="text-xs text-[#8C767F]">
+                  {isEn ? 'Available Collection' : 'Koleksi Tersedia'}
+                </p>
                 <p className="font-serif text-2xl font-semibold text-[#2D2226] tabular-nums mt-0.5">
-                  {allBooksCount} Judul
+                  {allBooksCount} {isEn ? 'Titles' : 'Judul'}
                 </p>
               </div>
               <button
@@ -92,10 +106,11 @@ export function UserCatalogView({
                 className="text-left group cursor-pointer"
               >
                 <p className="text-xs text-[#8C767F] group-hover:text-[#B5536E] transition-colors">
-                  Pinjaman Aktif
+                  {isEn ? 'Active Loans' : 'Pinjaman Aktif'}
                 </p>
                 <p className="font-serif text-2xl font-semibold text-[#2D2226] tabular-nums mt-0.5">
-                  {activeLoans.filter((l) => l.status !== 'dikembalikan').length} Buku
+                  {activeCount}{' '}
+                  {isEn ? (activeCount === 1 ? 'Book' : 'Books') : 'Buku'}
                 </p>
               </button>
               <button
@@ -104,14 +119,18 @@ export function UserCatalogView({
                 className="text-left group cursor-pointer"
               >
                 <p className="text-xs text-[#8C767F] group-hover:text-[#B5536E] transition-colors">
-                  Tagihan Denda
+                  {isEn ? 'Fine Balance' : 'Tagihan Denda'}
                 </p>
                 <p
                   className={`font-serif text-2xl font-semibold tabular-nums mt-0.5 ${
                     unpaidFineTotal > 0 ? 'text-[#A62639]' : 'text-[#1E6B45]'
                   }`}
                 >
-                  {unpaidFineTotal > 0 ? formatRupiah(unpaidFineTotal) : 'Lunas'}
+                  {unpaidFineTotal > 0
+                    ? formatRupiah(unpaidFineTotal)
+                    : isEn
+                      ? 'Cleared'
+                      : 'Lunas'}
                 </p>
               </button>
             </div>
@@ -120,7 +139,11 @@ export function UserCatalogView({
           <div className="lg:col-span-5 min-h-[240px] lg:min-h-[320px] bg-[#F6E9ED] relative overflow-hidden">
             <img
               src={HERO_LIBRARY_IMAGE}
-              alt="Sudut baca perpustakaan yang tenang dan bercahaya lembut"
+              alt={
+                isEn
+                  ? 'Calm softly lit library reading corner'
+                  : 'Sudut baca perpustakaan yang tenang dan bercahaya lembut'
+              }
               referrerPolicy="no-referrer"
               className="h-full w-full object-cover"
             />
@@ -144,15 +167,19 @@ export function UserCatalogView({
               type="search"
               value={searchQuery}
               onChange={(e) => onSearchChange(e.target.value)}
-              placeholder="Cari judul buku, penulis, atau topik..."
-              aria-label="Cari koleksi buku"
+              placeholder={
+                isEn
+                  ? 'Search book title, author, or topic...'
+                  : 'Cari judul buku, penulis, atau topik...'
+              }
+              aria-label={isEn ? 'Search book collection' : 'Cari koleksi buku'}
               className="w-full pl-10 pr-10 py-2.5 text-sm bg-[#FFFFFF] text-[#2D2226] placeholder:text-[#9A848D] border border-[#EEDCE2] rounded-xl focus:outline-none focus:border-[#B5536E] focus:ring-1 focus:ring-[#B5536E] transition-colors"
             />
             {searchQuery && (
               <button
                 type="button"
                 onClick={() => onSearchChange('')}
-                aria-label="Hapus pencarian"
+                aria-label={isEn ? 'Clear search' : 'Hapus pencarian'}
                 className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1.5 text-[#8C767F] hover:text-[#2D2226] cursor-pointer"
               >
                 <X className="w-4 h-4" />
@@ -162,18 +189,23 @@ export function UserCatalogView({
 
           <div className="flex items-center justify-between sm:justify-end gap-3">
             <span className="text-xs text-[#6E5A62] tabular-nums">
-              <strong className="text-[#2D2226]">{books.length}</strong> buku ditemukan
+              <strong className="text-[#2D2226]">{books.length}</strong>{' '}
+              {isEn ? 'books found' : 'buku ditemukan'}
             </span>
 
             <select
-              aria-label="Urutkan buku"
+              aria-label={isEn ? 'Sort books' : 'Urutkan buku'}
               value={sortBy}
               onChange={(e) => onSortChange(e.target.value as SortOption)}
               className="px-3.5 py-2.5 text-sm bg-[#FFFFFF] text-[#2D2226] border border-[#EEDCE2] rounded-xl focus:outline-none focus:border-[#B5536E] cursor-pointer"
             >
-              <option value="terbaru">Terbitan Terbaru</option>
-              <option value="judul">Judul A–Z</option>
-              <option value="populer">Paling Populer</option>
+              <option value="terbaru">
+                {isEn ? 'Newest Editions' : 'Terbitan Terbaru'}
+              </option>
+              <option value="judul">{isEn ? 'Title A–Z' : 'Judul A–Z'}</option>
+              <option value="populer">
+                {isEn ? 'Most Popular' : 'Paling Populer'}
+              </option>
             </select>
           </div>
         </div>
@@ -194,7 +226,7 @@ export function UserCatalogView({
                       : 'text-[#6E5A62] hover:text-[#2D2226]'
                   }`}
                 >
-                  {category}
+                  {getCategoryLabel(category, language)}
                 </button>
               );
             })}
@@ -206,10 +238,12 @@ export function UserCatalogView({
       {books.length === 0 ? (
         <div className="py-16 px-6 text-center bg-[#FFFFFF] border border-[#EEDCE2] rounded-2xl">
           <p className="font-serif text-2xl font-medium text-[#2D2226] mb-2">
-            Tidak ada buku yang sesuai
+            {isEn ? 'No matching books found' : 'Tidak ada buku yang sesuai'}
           </p>
           <p className="text-sm text-[#6E5A62] max-w-md mx-auto mb-6">
-            Ubah kata kunci pencarian atau pilih kategori lain untuk melihat seluruh koleksi.
+            {isEn
+              ? 'Adjust your search keywords or choose another category to view all titles.'
+              : 'Ubah kata kunci pencarian atau pilih kategori lain untuk melihat seluruh koleksi.'}
           </p>
           <button
             type="button"
@@ -219,7 +253,7 @@ export function UserCatalogView({
             }}
             className="px-5 py-2.5 text-sm font-medium text-[#FFFFFF] bg-[#B5536E] hover:bg-[#9E435C] rounded-xl cursor-pointer"
           >
-            Tampilkan Semua Buku
+            {isEn ? 'Show All Books' : 'Tampilkan Semua Buku'}
           </button>
         </div>
       ) : (
@@ -254,8 +288,12 @@ export function UserCatalogView({
                       onClick={() => onToggleBookmark(book.id)}
                       aria-label={
                         isBookmarked
-                          ? `Hapus ${book.title} dari rak`
-                          : `Simpan ${book.title} ke rak`
+                          ? isEn
+                            ? `Remove ${book.title} from saved books`
+                            : `Hapus ${book.title} dari rak`
+                          : isEn
+                            ? `Save ${book.title} to shelf`
+                            : `Simpan ${book.title} ke rak`
                       }
                       className="absolute top-3 right-3 z-20 inline-flex items-center justify-center w-9 h-9 rounded-xl bg-[#FFFFFF]/92 backdrop-blur-xs border border-[#EEDCE2] text-[#6E5A62] hover:text-[#B5536E] transition-colors cursor-pointer"
                     >
@@ -269,12 +307,14 @@ export function UserCatalogView({
 
                   {/* Unboxed Metadata */}
                   <div className="flex items-center gap-1.5 text-xs text-[#8C767F] mb-1">
-                    <span>{book.category}</span>
+                    <span className="truncate">
+                      {getCategoryLabel(book.category, language)}
+                    </span>
                     <span aria-hidden="true">·</span>
-                    <span className="tabular-nums">{book.year}</span>
+                    <span className="tabular-nums shrink-0">{book.year}</span>
                     <span aria-hidden="true">·</span>
-                    <span className="tabular-nums">
-                      Stok {book.availableStock}/{book.stock}
+                    <span className="tabular-nums shrink-0">
+                      {isEn ? 'Stock' : 'Stok'} {book.availableStock}/{book.stock}
                     </span>
                   </div>
 
@@ -295,9 +335,12 @@ export function UserCatalogView({
                     <div>
                       <div className="flex items-center justify-between text-[11px] text-[#6E5A62] mb-1 tabular-nums">
                         <span>
-                          {book.chapters[progress.chapterIndex]?.number ?? 'Bab 01'}
+                          {book.chapters[progress.chapterIndex]?.number ??
+                            (isEn ? 'Ch. 01' : 'Bab 01')}
                         </span>
-                        <span>{pct}% selesai</span>
+                        <span>
+                          {pct}% {isEn ? 'done' : 'selesai'}
+                        </span>
                       </div>
                       <div className="h-1 w-full bg-[#F4E4E9] rounded-full overflow-hidden">
                         <div
@@ -315,7 +358,7 @@ export function UserCatalogView({
                       className="inline-flex items-center justify-center gap-1.5 py-2 px-3 text-xs font-semibold text-[#FFFFFF] bg-[#B5536E] hover:bg-[#9E435C] rounded-xl transition-colors cursor-pointer whitespace-nowrap"
                     >
                       <BookOpen className="w-3.5 h-3.5" />
-                      <span>Baca</span>
+                      <span>{isEn ? 'Read' : 'Baca'}</span>
                     </button>
 
                     <button
@@ -333,10 +376,16 @@ export function UserCatalogView({
                       <BookMarked className="w-3.5 h-3.5" />
                       <span>
                         {isBorrowed
-                          ? 'Dipinjam'
+                          ? isEn
+                            ? 'Borrowed'
+                            : 'Dipinjam'
                           : book.availableStock <= 0
-                            ? 'Habis'
-                            : 'Pinjam'}
+                            ? isEn
+                              ? 'Out'
+                              : 'Habis'
+                            : isEn
+                              ? 'Borrow'
+                              : 'Pinjam'}
                       </span>
                     </button>
                   </div>

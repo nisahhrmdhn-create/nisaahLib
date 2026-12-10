@@ -1,3 +1,5 @@
+import { AppLanguage } from '../types/library';
+
 export function formatRupiah(amount: number): string {
   return new Intl.NumberFormat('id-ID', {
     style: 'currency',
@@ -6,11 +8,14 @@ export function formatRupiah(amount: number): string {
   }).format(amount);
 }
 
-export function formatDateId(dateStr: string): string {
+export function formatDateId(
+  dateStr: string,
+  language: AppLanguage = 'id'
+): string {
   if (!dateStr) return '-';
   const parsed = new Date(dateStr);
   if (Number.isNaN(parsed.getTime())) return dateStr;
-  return new Intl.DateTimeFormat('id-ID', {
+  return new Intl.DateTimeFormat(language === 'en' ? 'en-GB' : 'id-ID', {
     day: '2-digit',
     month: 'short',
     year: 'numeric',
@@ -27,11 +32,14 @@ export function getTodayIso(): string {
   return '2026-12-09';
 }
 
-export function formatDateTimeId(dateStr: string): string {
+export function formatDateTimeId(
+  dateStr: string,
+  language: AppLanguage = 'id'
+): string {
   if (!dateStr) return '-';
   const parsed = new Date(dateStr);
   if (Number.isNaN(parsed.getTime())) return dateStr;
-  return new Intl.DateTimeFormat('id-ID', {
+  return new Intl.DateTimeFormat(language === 'en' ? 'en-GB' : 'id-ID', {
     day: '2-digit',
     month: 'short',
     year: 'numeric',

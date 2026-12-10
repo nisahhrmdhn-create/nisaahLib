@@ -241,6 +241,8 @@ export default function App() {
     return appPreferencesMap[activeAccount.id] ?? INITIAL_APP_PREFERENCES;
   }, [activeAccount, appPreferencesMap]);
 
+  const isEn = appPreferences.language === 'en';
+
   const activeUserId = userProfile.id;
   const userNotifications = useMemo(
     () =>
@@ -461,6 +463,9 @@ export default function App() {
     account: RegisteredAccount,
     rememberMe: boolean
   ) => {
+    const accountLangEn =
+      (appPreferencesMap[account.id] ?? INITIAL_APP_PREFERENCES).language ===
+      'en';
     setRememberedIdentifier(rememberMe ? account.username : '');
     setAuthSession({
       role: account.role,
@@ -470,7 +475,11 @@ export default function App() {
 
     if (account.role === 'admin') {
       setAdminTab('ringkasan');
-      showToast(`Selamat bertugas, ${adminProfile.name}.`);
+      showToast(
+        accountLangEn
+          ? `Welcome back on duty, ${adminProfile.name}.`
+          : `Selamat bertugas, ${adminProfile.name}.`
+      );
     } else {
       const existingProfile = userProfilesMap[account.id];
       if (existingProfile) {
@@ -487,7 +496,9 @@ export default function App() {
           phone: '',
           address: '',
           joinedAt: matchedMember?.joinedAt ?? getTodayIso(),
-          bio: 'Anggota perpustakaan digital Pustaka Nirmala.',
+          bio: accountLangEn
+            ? 'Pustaka Nirmala digital library member.'
+            : 'Anggota perpustakaan digital Pustaka Nirmala.',
           status: matchedMember?.status ?? 'aktif',
         };
         setUserProfilesMap((prev) => ({
@@ -497,7 +508,11 @@ export default function App() {
         setUserProfile(fallbackProfile);
       }
       setUserTab('katalog');
-      showToast(`Selamat datang kembali, ${account.name}.`);
+      showToast(
+        accountLangEn
+          ? `Welcome back, ${account.name}.`
+          : `Selamat datang kembali, ${account.name}.`
+      );
     }
   };
 
@@ -639,14 +654,20 @@ export default function App() {
     ).length;
 
     if (userProfile.status === 'ditangguhkan') {
-      showToast('Keanggotaan sedang ditangguhkan. Hubungi admin perpustakaan.');
+      showToast(
+        isEn
+          ? 'Membership is currently suspended. Please contact a librarian.'
+          : 'Keanggotaan sedang ditangguhkan. Hubungi admin perpustakaan.'
+      );
       setBorrowBook(null);
       return;
     }
 
     if (activeCount >= libraryPolicy.maxActiveLoansPerUser) {
       showToast(
-        `Batas maksimal peminjaman (${libraryPolicy.maxActiveLoansPerUser} buku) telah tercapai.`
+        isEn
+          ? `Maximum active loan limit (${libraryPolicy.maxActiveLoansPerUser} books) reached.`
+          : `Batas maksimal peminjaman (${libraryPolicy.maxActiveLoansPerUser} buku) telah tercapai.`
       );
       setBorrowBook(null);
       return;
@@ -684,8 +705,12 @@ export default function App() {
     setBorrowBook(null);
     showToast(
       libraryPolicy.autoApproveLoans
-        ? `Berhasil meminjam "${book.title}" hingga ${dueDate}.`
-        : `Permohonan pinjam "${book.title}" dikirim ke Admin.`
+        ? isEn
+          ? `Successfully borrowed "${book.title}" until ${dueDate}.`
+          : `Berhasil meminjam "${book.title}" hingga ${dueDate}.`
+        : isEn
+          ? `Borrow request for "${book.title}" sent to Admin.`
+          : `Permohonan pinjam "${book.title}" dikirim ke Admin.`
     );
   };
 
@@ -710,7 +735,7 @@ export default function App() {
       dueDate,
       durationDays,
       status: 'dipinjam',
-      notes: notes || 'Dicatat oleh Pustakawan',
+      notes: notes || (isEn ? 'Recorded by Librarian' : 'Dicatat oleh Pustakawan'),
     };
 
     setLoans((prev) => [newLoan, ...prev]);
@@ -728,7 +753,11 @@ export default function App() {
           : m
       )
     );
-    showToast(`Peminjaman "${book.title}" untuk ${member.name} berhasil dicatat.`);
+    showToast(
+      isEn
+        ? `Loan of "${book.title}" for ${member.name} recorded.`
+        : `Peminjaman "${book.title}" untuk ${member.name} berhasil dicatat.`
+    );
   };
 
   const handleExtendLoan = (loanId: string) => {
@@ -743,7 +772,11 @@ export default function App() {
           : l
       )
     );
-    showToast('Masa peminjaman diperpanjang 7 hari.');
+    showToast(
+      isEn
+        ? 'Loan period extended by 7 days.'
+        : 'Masa peminjaman diperpanjang 7 hari.'
+    );
   };
 
   const handleReturnLoan = (loanId: string) => {
@@ -775,14 +808,22 @@ export default function App() {
       )
     );
 
-    showToast('Buku berhasil dikembalikan ke koleksi perpustakaan.');
+    showToast(
+      isEn
+        ? 'Book successfully returned to the library collection.'
+        : 'Buku berhasil dikembalikan ke koleksi perpustakaan.'
+    );
   };
 
   const handleApproveLoan = (loanId: string) => {
     setLoans((prev) =>
       prev.map((l) => (l.id === loanId ? { ...l, status: 'dipinjam' } : l))
     );
-    showToast('Peminjaman disetujui dan berstatus aktif.');
+    showToast(
+      isEn
+        ? 'Loan approved and marked as active.'
+        : 'Peminjaman disetujui dan berstatus aktif.'
+    );
   };
 
   const handleSimulateOverdue = (loanId: string) => {
@@ -818,7 +859,11 @@ export default function App() {
       };
       setFines((prev) => [newFine, ...prev]);
     }
-    showToast('Status keterlambatan dicatat & tagihan denda diterbitkan.');
+    showToast(
+      isEn
+        ? 'Overdue status recorded & fine bill issued.'
+        : 'Status keterlambatan dicatat & tagihan denda diterbitkan.'
+    );
   };
 
   const handlePayFine = (fineId: string, paymentMethod: string) => {
@@ -830,7 +875,11 @@ export default function App() {
           : f
       )
     );
-    showToast(`Pembayaran denda melalui ${paymentMethod} berhasil.`);
+    showToast(
+      isEn
+        ? `Fine payment via ${paymentMethod} succeeded.`
+        : `Pembayaran denda melalui ${paymentMethod} berhasil.`
+    );
   };
 
   const handleMarkFinePaidAdmin = (fineId: string) => {
@@ -842,23 +891,29 @@ export default function App() {
               ...f,
               status: 'lunas',
               paidAt: today,
-              paymentMethod: 'Loket Admin',
+              paymentMethod: isEn ? 'Admin Counter' : 'Loket Admin',
             }
           : f
       )
     );
-    showToast('Tagihan denda ditandai lunas.');
+    showToast(
+      isEn ? 'Fine bill marked as paid.' : 'Tagihan denda ditandai lunas.'
+    );
   };
 
   const handleWaiveFineAdmin = (fineId: string) => {
     setFines((prev) =>
       prev.map((f) =>
         f.id === fineId
-          ? { ...f, status: 'dibebaskan', paymentMethod: 'Dibebaskan Admin' }
+          ? {
+              ...f,
+              status: 'dibebaskan',
+              paymentMethod: isEn ? 'Waived by Admin' : 'Dibebaskan Admin',
+            }
           : f
       )
     );
-    showToast('Tagihan denda dibebaskan.');
+    showToast(isEn ? 'Fine bill waived.' : 'Tagihan denda dibebaskan.');
   };
 
   const handleAddMemberAdmin = (name: string, email: string) => {
@@ -873,7 +928,11 @@ export default function App() {
       activeLoansCount: 0,
     };
     setMembers((prev) => [newMember, ...prev]);
-    showToast(`Anggota baru "${name}" berhasil didaftarkan.`);
+    showToast(
+      isEn
+        ? `New member "${name}" successfully registered.`
+        : `Anggota baru "${name}" berhasil didaftarkan.`
+    );
   };
 
   const handleUpdateAccountCredentials = ({
@@ -920,7 +979,11 @@ export default function App() {
       setAdminProfile((prev) => ({ ...prev, username: newUsername }));
     }
 
-    showToast('Username & kata sandi akun berhasil diperbarui.');
+    showToast(
+      isEn
+        ? 'Account username & password updated successfully.'
+        : 'Username & kata sandi akun berhasil diperbarui.'
+    );
   };
 
   const handleResetAllData = () => {
@@ -949,7 +1012,11 @@ export default function App() {
     setReaderSettingsByUser({
       [INITIAL_USER_PROFILE.id]: DEFAULT_READER_SETTINGS,
     });
-    showToast('Seluruh data perpustakaan dikembalikan ke kondisi awal.');
+    showToast(
+      isEn
+        ? 'All library data has been restored to defaults.'
+        : 'Seluruh data perpustakaan dikembalikan ke kondisi awal.'
+    );
   };
 
   const handleTopPrimaryAction = () => {
@@ -1032,6 +1099,7 @@ export default function App() {
             <>
               {userTab === 'katalog' && (
                 <UserCatalogView
+                  language={appPreferences.language}
                   books={filteredBooks}
                   allBooksCount={books.length}
                   userProfile={userProfile}
@@ -1056,6 +1124,7 @@ export default function App() {
 
               {userTab === 'peminjaman' && (
                 <UserLoansView
+                  language={appPreferences.language}
                   loans={userLoans}
                   books={books}
                   policy={libraryPolicy}
@@ -1068,6 +1137,7 @@ export default function App() {
 
               {userTab === 'denda' && (
                 <UserFinesView
+                  language={appPreferences.language}
                   fines={userFines}
                   books={books}
                   policy={libraryPolicy}
@@ -1077,6 +1147,7 @@ export default function App() {
 
               {userTab === 'rak' && (
                 <UserShelfView
+                  language={appPreferences.language}
                   books={books}
                   bookmarkedIds={bookmarkedIds}
                   progressMap={progressMap}
@@ -1088,13 +1159,18 @@ export default function App() {
 
               {userTab === 'historis' && (
                 <UserHistoryView
+                  language={appPreferences.language}
                   books={books}
                   progressMap={progressMap}
                   historyLogs={readingHistory}
                   onReadBook={openBookInReader}
                   onClearHistory={() => {
                     updateCurrentUserHistory(() => []);
-                    showToast('Log historis sesi membaca telah dibersihkan.');
+                    showToast(
+                      isEn
+                        ? 'Reading session history log has been cleared.'
+                        : 'Log historis sesi membaca telah dibersihkan.'
+                    );
                   }}
                   onBrowseCatalog={() => setUserTab('katalog')}
                 />
@@ -1127,7 +1203,11 @@ export default function App() {
                           : a
                       )
                     );
-                    showToast('Profil anggota berhasil diperbarui.');
+                    showToast(
+                      isEn
+                        ? 'Member profile updated successfully.'
+                        : 'Profil anggota berhasil diperbarui.'
+                    );
                   }}
                   onUpdateCredentials={handleUpdateAccountCredentials}
                   onNotify={showToast}
@@ -1157,7 +1237,9 @@ export default function App() {
                       [activeUserId]: nextNotifs,
                     }));
                     showToast(
-                      'Pengaturan bahasa, tema, font, dan ruang baca akun Anda disimpan.'
+                      nextAppPrefs.language === 'en'
+                        ? 'Your account language, theme, font, and reader settings have been saved.'
+                        : 'Pengaturan bahasa, tema, font, dan ruang baca akun Anda disimpan.'
                     );
                   }}
                   onUpdateCredentials={handleUpdateAccountCredentials}
@@ -1170,6 +1252,7 @@ export default function App() {
             <>
               {adminTab === 'ringkasan' && (
                 <AdminDashboardView
+                  language={appPreferences.language}
                   books={books}
                   loans={loans}
                   fines={fines}
@@ -1193,13 +1276,21 @@ export default function App() {
                   onCloseAddModal={() => setAdminAddBookOpen(false)}
                   onAddBook={(newBook) => {
                     setBooks((prev) => [newBook, ...prev]);
-                    showToast(`Buku "${newBook.title}" ditambahkan ke koleksi.`);
+                    showToast(
+                      isEn
+                        ? `Book "${newBook.title}" added to collection.`
+                        : `Buku "${newBook.title}" ditambahkan ke koleksi.`
+                    );
                   }}
                   onUpdateBook={(updated) => {
                     setBooks((prev) =>
                       prev.map((b) => (b.id === updated.id ? updated : b))
                     );
-                    showToast(`Data "${updated.title}" berhasil diperbarui.`);
+                    showToast(
+                      isEn
+                        ? `"${updated.title}" updated successfully.`
+                        : `Data "${updated.title}" berhasil diperbarui.`
+                    );
                   }}
                   onDeleteBook={(bookId) => {
                     setBooks((prev) => prev.filter((b) => b.id !== bookId));
@@ -1210,13 +1301,18 @@ export default function App() {
                       }
                       return nextMap;
                     });
-                    showToast('Koleksi buku berhasil dihapus.');
+                    showToast(
+                      isEn
+                        ? 'Book collection item removed successfully.'
+                        : 'Koleksi buku berhasil dihapus.'
+                    );
                   }}
                 />
               )}
 
               {adminTab === 'peminjaman' && (
                 <AdminLoansView
+                  language={appPreferences.language}
                   loans={loans}
                   books={books}
                   members={members}
@@ -1231,6 +1327,7 @@ export default function App() {
 
               {adminTab === 'denda' && (
                 <AdminFinesView
+                  language={appPreferences.language}
                   fines={fines}
                   books={books}
                   onMarkFinePaid={handleMarkFinePaidAdmin}
@@ -1240,6 +1337,7 @@ export default function App() {
 
               {adminTab === 'anggota' && (
                 <AdminMembersView
+                  language={appPreferences.language}
                   members={members}
                   onAddMember={handleAddMemberAdmin}
                   onToggleMemberStatus={(memberId) => {
@@ -1265,7 +1363,11 @@ export default function App() {
                         return { ...m, status: nextStatus };
                       })
                     );
-                    showToast('Status keanggotaan diperbarui.');
+                    showToast(
+                      isEn
+                        ? 'Membership status updated.'
+                        : 'Status keanggotaan diperbarui.'
+                    );
                   }}
                 />
               )}
@@ -1288,7 +1390,11 @@ export default function App() {
                           : a
                       )
                     );
-                    showToast('Profil admin berhasil diperbarui.');
+                    showToast(
+                      isEn
+                        ? 'Admin profile updated successfully.'
+                        : 'Profil admin berhasil diperbarui.'
+                    );
                   }}
                   onUpdateCredentials={handleUpdateAccountCredentials}
                   onNotify={showToast}
@@ -1311,7 +1417,9 @@ export default function App() {
                       }));
                     }
                     showToast(
-                      'Pengaturan sistem, tema, bahasa & ukuran font admin disimpan.'
+                      nextAppPrefs.language === 'en'
+                        ? 'Admin system, theme, language & font size settings saved.'
+                        : 'Pengaturan sistem, tema, bahasa & ukuran font admin disimpan.'
                     );
                   }}
                   onUpdateCredentials={handleUpdateAccountCredentials}
@@ -1326,6 +1434,7 @@ export default function App() {
 
       {/* Modals & Reader */}
       <BookDetailModal
+        language={appPreferences.language}
         book={detailBook}
         isBookmarked={
           detailBook ? bookmarkedIds.includes(detailBook.id) : false
@@ -1341,6 +1450,7 @@ export default function App() {
       />
 
       <BorrowModal
+        language={appPreferences.language}
         book={borrowBook}
         policy={libraryPolicy}
         onClose={() => setBorrowBook(null)}
@@ -1349,6 +1459,7 @@ export default function App() {
 
       {readerState && (
         <BookReader
+          language={appPreferences.language}
           book={readerState.book}
           chapterIndex={readerState.chapterIndex}
           isBookmarked={bookmarkedIds.includes(readerState.book.id)}
@@ -1380,7 +1491,7 @@ export default function App() {
           <button
             type="button"
             onClick={() => setToastMessage(null)}
-            aria-label="Tutup notifikasi"
+            aria-label={isEn ? 'Close notification' : 'Tutup notifikasi'}
             className="p-1 text-[#D7BFC7] hover:text-[#FFFFFF] cursor-pointer"
           >
             <X className="w-3.5 h-3.5" />

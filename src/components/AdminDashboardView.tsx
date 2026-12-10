@@ -7,10 +7,12 @@ import {
   Receipt,
   Users,
 } from 'lucide-react';
-import { AdminNavTab, Book, FineRecord, LoanRecord } from '../types/library';
+import { AdminNavTab, AppLanguage, Book, FineRecord, LoanRecord } from '../types/library';
 import { formatDateId, formatRupiah } from '../utils/formatters';
+import { getCategoryLabel } from '../utils/i18n';
 
 interface AdminDashboardViewProps {
+  language?: AppLanguage;
   books: Book[];
   loans: LoanRecord[];
   fines: FineRecord[];
@@ -22,6 +24,7 @@ interface AdminDashboardViewProps {
 }
 
 export function AdminDashboardView({
+  language = 'id',
   books,
   loans,
   fines,
@@ -31,6 +34,7 @@ export function AdminDashboardView({
   onApproveLoan,
   onReturnLoan,
 }: AdminDashboardViewProps) {
+  const isEn = language === 'en';
   const totalCopies = books.reduce((s, b) => s + b.stock, 0);
   const availableCopies = books.reduce((s, b) => s + b.availableStock, 0);
   const activeLoans = loans.filter(
@@ -70,13 +74,17 @@ export function AdminDashboardView({
       <section className="bg-gradient-to-r from-[#F9E4EB] via-[#FDF5F7] to-[#FFFFFF] border border-[#EEDCE2] rounded-2xl p-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <p className="text-xs font-semibold tracking-widest uppercase text-[#7D3148] mb-1">
-            Dasbor Pustakawan
+            {isEn ? 'Librarian Dashboard' : 'Dasbor Pustakawan'}
           </p>
           <h2 className="font-serif text-2xl sm:text-3xl font-semibold text-[#2D2226]">
-            Pusat Kendali Koleksi & Sirkulasi
+            {isEn
+              ? 'Collection & Circulation Control Center'
+              : 'Pusat Kendali Koleksi & Sirkulasi'}
           </h2>
           <p className="text-sm text-[#6E5A62] mt-1">
-            Kelola penambahan buku baru, persetujuan peminjaman, pengembalian, denda, dan keanggotaan dalam satu tempat.
+            {isEn
+              ? 'Manage new book cataloging, loan approvals, returns, fines, and member records in one place.'
+              : 'Kelola penambahan buku baru, persetujuan peminjaman, pengembalian, denda, dan keanggotaan dalam satu tempat.'}
           </p>
         </div>
 
@@ -84,26 +92,26 @@ export function AdminDashboardView({
           <button
             type="button"
             onClick={onQuickAddBook}
-            className="inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium text-[#FFFFFF] bg-[#7D3148] hover:bg-[#66263A] rounded-xl cursor-pointer"
+            className="inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium text-[#FFFFFF] bg-[#7D3148] hover:bg-[#66263A] rounded-xl cursor-pointer whitespace-nowrap"
           >
             <Plus className="w-4 h-4" />
-            <span>Tambah Buku</span>
+            <span>{isEn ? 'Add Book' : 'Tambah Buku'}</span>
           </button>
           <button
             type="button"
             onClick={() => onNavigateTab('buku')}
-            className="inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium text-[#2D2226] bg-[#FFFFFF] hover:bg-[#FAF2F4] border border-[#EEDCE2] rounded-xl cursor-pointer"
+            className="inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium text-[#2D2226] bg-[#FFFFFF] hover:bg-[#FAF2F4] border border-[#EEDCE2] rounded-xl cursor-pointer whitespace-nowrap"
           >
             <BookCopy className="w-4 h-4 text-[#B5536E]" />
-            <span>Data Koleksi</span>
+            <span>{isEn ? 'Collection Data' : 'Data Koleksi'}</span>
           </button>
           <button
             type="button"
             onClick={() => onNavigateTab('peminjaman')}
-            className="inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium text-[#2D2226] bg-[#FFFFFF] hover:bg-[#FAF2F4] border border-[#EEDCE2] rounded-xl cursor-pointer"
+            className="inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium text-[#2D2226] bg-[#FFFFFF] hover:bg-[#FAF2F4] border border-[#EEDCE2] rounded-xl cursor-pointer whitespace-nowrap"
           >
             <CalendarClock className="w-4 h-4 text-[#B5536E]" />
-            <span>Kelola Sirkulasi</span>
+            <span>{isEn ? 'Manage Circulation' : 'Kelola Sirkulasi'}</span>
           </button>
         </div>
       </section>
@@ -112,33 +120,48 @@ export function AdminDashboardView({
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
         <div className="bg-[#FFFFFF] border border-[#EEDCE2] rounded-2xl p-5">
           <div className="flex items-center justify-between mb-3">
-            <span className="text-xs text-[#8C767F]">Koleksi Buku</span>
+            <span className="text-xs text-[#8C767F]">
+              {isEn ? 'Book Collection' : 'Koleksi Buku'}
+            </span>
             <BookCopy className="w-4 h-4 text-[#B5536E]" />
           </div>
           <p className="font-serif text-3xl font-semibold text-[#2D2226] tabular-nums">
-            {books.length} Judul
+            {books.length} {isEn ? 'Titles' : 'Judul'}
           </p>
           <p className="text-xs text-[#6E5A62] mt-1 tabular-nums">
-            {availableCopies} dari {totalCopies} eksemplar tersedia
+            {isEn
+              ? `${availableCopies} of ${totalCopies} copies available`
+              : `${availableCopies} dari ${totalCopies} eksemplar tersedia`}
           </p>
         </div>
 
         <div className="bg-[#FFFFFF] border border-[#EEDCE2] rounded-2xl p-5">
           <div className="flex items-center justify-between mb-3">
-            <span className="text-xs text-[#8C767F]">Peminjaman Aktif</span>
+            <span className="text-xs text-[#8C767F]">
+              {isEn ? 'Active Loans' : 'Peminjaman Aktif'}
+            </span>
             <CalendarClock className="w-4 h-4 text-[#B5536E]" />
           </div>
           <p className="font-serif text-3xl font-semibold text-[#2D2226] tabular-nums">
-            {activeLoans.length} Transaksi
+            {activeLoans.length}{' '}
+            {isEn
+              ? activeLoans.length === 1
+                ? 'Loan'
+                : 'Loans'
+              : 'Transaksi'}
           </p>
           <p className="text-xs text-[#6E5A62] mt-1 tabular-nums">
-            {pendingLoans.length} menunggu persetujuan
+            {isEn
+              ? `${pendingLoans.length} awaiting approval`
+              : `${pendingLoans.length} menunggu persetujuan`}
           </p>
         </div>
 
         <div className="bg-[#FFFFFF] border border-[#EEDCE2] rounded-2xl p-5">
           <div className="flex items-center justify-between mb-3">
-            <span className="text-xs text-[#8C767F]">Keterlambatan</span>
+            <span className="text-xs text-[#8C767F]">
+              {isEn ? 'Overdue' : 'Keterlambatan'}
+            </span>
             <AlertCircle className="w-4 h-4 text-[#A62639]" />
           </div>
           <p
@@ -146,23 +169,28 @@ export function AdminDashboardView({
               overdueLoans.length > 0 ? 'text-[#A62639]' : 'text-[#1E6B45]'
             }`}
           >
-            {overdueLoans.length} Pinjaman
+            {overdueLoans.length}{' '}
+            {isEn ? (overdueLoans.length === 1 ? 'Loan' : 'Loans') : 'Pinjaman'}
           </p>
           <p className="text-xs text-[#6E5A62] mt-1 tabular-nums">
-            {membersCount} anggota terdaftar
+            {isEn
+              ? `${membersCount} registered members`
+              : `${membersCount} anggota terdaftar`}
           </p>
         </div>
 
         <div className="bg-[#FFFFFF] border border-[#EEDCE2] rounded-2xl p-5">
           <div className="flex items-center justify-between mb-3">
-            <span className="text-xs text-[#8C767F]">Denda Belum Lunas</span>
+            <span className="text-xs text-[#8C767F]">
+              {isEn ? 'Unpaid Fines' : 'Denda Belum Lunas'}
+            </span>
             <Receipt className="w-4 h-4 text-[#B5536E]" />
           </div>
           <p className="font-serif text-3xl font-semibold text-[#2D2226] tabular-nums">
             {formatRupiah(unpaidFineTotal)}
           </p>
           <p className="text-xs text-[#6E5A62] mt-1 tabular-nums">
-            Terkumpul: {formatRupiah(collectedFineTotal)}
+            {isEn ? 'Collected:' : 'Terkumpul:'} {formatRupiah(collectedFineTotal)}
           </p>
         </div>
       </div>
@@ -171,16 +199,18 @@ export function AdminDashboardView({
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
         {/* Recent Loans Queue */}
         <section className="xl:col-span-7 bg-[#FFFFFF] border border-[#EEDCE2] rounded-2xl overflow-hidden">
-          <div className="px-6 py-4 border-b border-[#EEDCE2] flex items-center justify-between">
+          <div className="px-6 py-4 border-b border-[#EEDCE2] flex items-center justify-between gap-4">
             <h2 className="font-serif text-xl font-semibold text-[#2D2226]">
-              Antrean & Peminjaman Terbaru
+              {isEn
+                ? 'Queue & Recent Loans'
+                : 'Antrean & Peminjaman Terbaru'}
             </h2>
             <button
               type="button"
               onClick={() => onNavigateTab('peminjaman')}
-              className="inline-flex items-center gap-1 text-xs font-semibold text-[#B5536E] hover:underline cursor-pointer"
+              className="inline-flex items-center gap-1 text-xs font-semibold text-[#B5536E] hover:underline cursor-pointer whitespace-nowrap shrink-0"
             >
-              <span>Kelola Semua</span>
+              <span>{isEn ? 'Manage All' : 'Kelola Semua'}</span>
               <ArrowRight className="w-3.5 h-3.5" />
             </button>
           </div>
@@ -198,7 +228,8 @@ export function AdminDashboardView({
                     <span>{loan.memberName}</span>
                     <span aria-hidden="true">·</span>
                     <span className="tabular-nums">
-                      Jatuh tempo {formatDateId(loan.dueDate)}
+                      {isEn ? 'Due' : 'Jatuh tempo'}{' '}
+                      {formatDateId(loan.dueDate, language)}
                     </span>
                   </div>
                   <p className="font-medium text-sm text-[#2D2226] truncate">
@@ -211,23 +242,23 @@ export function AdminDashboardView({
                     <button
                       type="button"
                       onClick={() => onApproveLoan(loan.id)}
-                      className="px-3 py-1.5 text-xs font-semibold text-[#FFFFFF] bg-[#B5536E] hover:bg-[#9E435C] rounded-lg cursor-pointer"
+                      className="px-3 py-1.5 text-xs font-semibold text-[#FFFFFF] bg-[#B5536E] hover:bg-[#9E435C] rounded-lg cursor-pointer whitespace-nowrap"
                     >
-                      Setujui
+                      {isEn ? 'Approve' : 'Setujui'}
                     </button>
                   )}
                   {(loan.status === 'dipinjam' || loan.status === 'terlambat') && (
                     <button
                       type="button"
                       onClick={() => onReturnLoan(loan.id)}
-                      className="px-3 py-1.5 text-xs font-medium text-[#2D2226] bg-[#FAF2F4] hover:bg-[#F3E2E8] border border-[#EEDCE2] rounded-lg cursor-pointer"
+                      className="px-3 py-1.5 text-xs font-medium text-[#2D2226] bg-[#FAF2F4] hover:bg-[#F3E2E8] border border-[#EEDCE2] rounded-lg cursor-pointer whitespace-nowrap"
                     >
-                      Tandai Kembali
+                      {isEn ? 'Mark Returned' : 'Tandai Kembali'}
                     </button>
                   )}
                   {loan.status === 'dikembalikan' && (
-                    <span className="text-xs text-[#6E5A62] px-2.5 py-1 bg-[#FAF2F4] rounded-md">
-                      Selesai
+                    <span className="text-xs text-[#6E5A62] px-2.5 py-1 bg-[#FAF2F4] rounded-md whitespace-nowrap">
+                      {isEn ? 'Completed' : 'Selesai'}
                     </span>
                   )}
                 </div>
@@ -241,24 +272,29 @@ export function AdminDashboardView({
           <section className="bg-[#FFFFFF] border border-[#EEDCE2] rounded-2xl p-6">
             <div className="flex items-center justify-between mb-4">
               <h2 className="font-serif text-xl font-semibold text-[#2D2226]">
-                Sebaran Stok per Kategori
+                {isEn
+                  ? 'Stock Distribution by Category'
+                  : 'Sebaran Stok per Kategori'}
               </h2>
               <button
                 type="button"
                 onClick={() => onNavigateTab('buku')}
-                className="text-xs font-semibold text-[#B5536E] hover:underline cursor-pointer"
+                className="text-xs font-semibold text-[#B5536E] hover:underline cursor-pointer shrink-0"
               >
-                Inventaris
+                {isEn ? 'Inventory' : 'Inventaris'}
               </button>
             </div>
 
             <div className="space-y-3.5">
               {Object.entries(categoryCounts).map(([cat, stats]) => (
                 <div key={cat}>
-                  <div className="flex items-center justify-between text-xs mb-1">
-                    <span className="font-medium text-[#2D2226]">{cat}</span>
-                    <span className="text-[#6E5A62] tabular-nums">
-                      {stats.titles} judul · {stats.stock} eks
+                  <div className="flex items-center justify-between text-xs mb-1 gap-2">
+                    <span className="font-medium text-[#2D2226] truncate">
+                      {getCategoryLabel(cat, language)}
+                    </span>
+                    <span className="text-[#6E5A62] tabular-nums whitespace-nowrap shrink-0">
+                      {stats.titles} {isEn ? 'titles' : 'judul'} · {stats.stock}{' '}
+                      {isEn ? 'copies' : 'eks'}
                     </span>
                   </div>
                   <div className="h-2 w-full bg-[#F6E9ED] rounded-full overflow-hidden">
@@ -275,23 +311,25 @@ export function AdminDashboardView({
           </section>
 
           <section className="bg-[#FFFFFF] border border-[#EEDCE2] rounded-2xl overflow-hidden">
-            <div className="px-6 py-4 border-b border-[#EEDCE2] flex items-center justify-between">
+            <div className="px-6 py-4 border-b border-[#EEDCE2] flex items-center justify-between gap-4">
               <h2 className="font-serif text-xl font-semibold text-[#2D2226]">
-                Tagihan Denda Aktif
+                {isEn ? 'Active Fine Bills' : 'Tagihan Denda Aktif'}
               </h2>
               <button
                 type="button"
                 onClick={() => onNavigateTab('denda')}
-                className="inline-flex items-center gap-1 text-xs font-semibold text-[#B5536E] hover:underline cursor-pointer"
+                className="inline-flex items-center gap-1 text-xs font-semibold text-[#B5536E] hover:underline cursor-pointer whitespace-nowrap shrink-0"
               >
-                <span>Kelola Denda</span>
+                <span>{isEn ? 'Manage Fines' : 'Kelola Denda'}</span>
                 <ArrowRight className="w-3.5 h-3.5" />
               </button>
             </div>
 
             {unpaidFines.length === 0 ? (
               <div className="p-6 text-sm text-[#6E5A62]">
-                Seluruh tagihan denda anggota sudah lunas.
+                {isEn
+                  ? 'All member fine bills have been settled.'
+                  : 'Seluruh tagihan denda anggota sudah lunas.'}
               </div>
             ) : (
               <div className="divide-y divide-[#F4E6EB]">
@@ -305,7 +343,12 @@ export function AdminDashboardView({
                         {fine.memberName}
                       </p>
                       <p className="text-xs text-[#6E5A62] truncate tabular-nums">
-                        {getBookTitle(fine.bookId)} · {fine.daysLate} hari terlambat
+                        {getBookTitle(fine.bookId)} · {fine.daysLate}{' '}
+                        {isEn
+                          ? fine.daysLate === 1
+                            ? 'day overdue'
+                            : 'days overdue'
+                          : 'hari terlambat'}
                       </p>
                     </div>
                     <p className="font-mono text-sm font-semibold text-[#A62639] tabular-nums shrink-0">
@@ -324,7 +367,11 @@ export function AdminDashboardView({
           >
             <span className="flex items-center gap-3 text-sm font-medium text-[#2D2226]">
               <Users className="w-4 h-4 text-[#7D3148]" />
-              <span>Lihat Daftar Lengkap Anggota ({membersCount})</span>
+              <span>
+                {isEn
+                  ? `View Full Member Directory (${membersCount})`
+                  : `Lihat Daftar Lengkap Anggota (${membersCount})`}
+              </span>
             </span>
             <ArrowRight className="w-4 h-4 text-[#7D3148]" />
           </button>

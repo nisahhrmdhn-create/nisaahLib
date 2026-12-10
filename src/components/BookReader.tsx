@@ -10,6 +10,7 @@ import {
   X,
 } from 'lucide-react';
 import {
+  AppLanguage,
   Book,
   ReaderFontFamily,
   ReaderFontSize,
@@ -18,6 +19,7 @@ import {
 } from '../types/library';
 
 interface BookReaderProps {
+  language?: AppLanguage;
   book: Book;
   chapterIndex: number;
   isBookmarked: boolean;
@@ -39,7 +41,8 @@ const THEME_STYLES: Record<
     text: string;
     muted: string;
     accentBtn: string;
-    label: string;
+    labelId: string;
+    labelEn: string;
     swatch: string;
   }
 > = {
@@ -50,7 +53,8 @@ const THEME_STYLES: Record<
     text: 'text-[#2D2226]',
     muted: 'text-[#6E5A62]',
     accentBtn: 'bg-[#B5536E] text-[#FFFFFF] hover:bg-[#9E435C]',
-    label: 'Blush Hangat',
+    labelId: 'Blush',
+    labelEn: 'Warm',
     swatch: '#FDF7F8',
   },
   terang: {
@@ -60,7 +64,8 @@ const THEME_STYLES: Record<
     text: 'text-[#261E21]',
     muted: 'text-[#6D5C62]',
     accentBtn: 'bg-[#B5536E] text-[#FFFFFF] hover:bg-[#9E435C]',
-    label: 'Putih Tenang',
+    labelId: 'Putih',
+    labelEn: 'Light',
     swatch: '#FFFFFF',
   },
   malam: {
@@ -70,7 +75,8 @@ const THEME_STYLES: Record<
     text: 'text-[#F3EAED]',
     muted: 'text-[#B9A4AC]',
     accentBtn: 'bg-[#C86D85] text-[#FFFFFF] hover:bg-[#B5536E]',
-    label: 'Malam Teduh',
+    labelId: 'Malam',
+    labelEn: 'Night',
     swatch: '#211A1D',
   },
 };
@@ -82,6 +88,7 @@ const FONT_SIZE_CLASS: Record<ReaderFontSize, string> = {
 };
 
 export function BookReader({
+  language = 'id',
   book,
   chapterIndex,
   isBookmarked,
@@ -93,6 +100,7 @@ export function BookReader({
   onToggleBookmark,
   onUpdateSettings,
 }: BookReaderProps) {
+  const isEn = language === 'en';
   const [tocOpen, setTocOpen] = useState(false);
   const [appearanceOpen, setAppearanceOpen] = useState(false);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
@@ -135,7 +143,7 @@ export function BookReader({
       className={`fixed inset-0 z-50 flex flex-col ${theme.bg} ${theme.text} transition-colors duration-200`}
       role="dialog"
       aria-modal="true"
-      aria-label={`Ruang Baca: ${book.title}`}
+      aria-label={`${isEn ? 'Reading Room' : 'Ruang Baca'}: ${book.title}`}
     >
       {/* Top Reader Bar */}
       <header
@@ -155,8 +163,10 @@ export function BookReader({
             className={`inline-flex items-center gap-2 px-3 py-2 text-sm font-medium rounded-xl ${theme.muted} hover:opacity-100 hover:bg-black/5 transition-colors cursor-pointer whitespace-nowrap shrink-0`}
           >
             <ArrowLeft className="w-4 h-4" />
-            <span className="hidden sm:inline">Kembali ke Perpustakaan</span>
-            <span className="sm:hidden">Kembali</span>
+            <span className="hidden sm:inline">
+              {isEn ? 'Back to Library' : 'Kembali ke Perpustakaan'}
+            </span>
+            <span className="sm:hidden">{isEn ? 'Back' : 'Kembali'}</span>
           </button>
 
           <div className="text-center min-w-0 px-2">
@@ -175,12 +185,16 @@ export function BookReader({
                 setAppearanceOpen((prev) => !prev);
                 setTocOpen(false);
               }}
-              aria-label="Pengaturan tampilan baca"
+              aria-label={
+                isEn ? 'Reader display settings' : 'Pengaturan tampilan baca'
+              }
               aria-expanded={appearanceOpen}
               className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-xl border ${theme.border} hover:bg-black/5 transition-colors cursor-pointer`}
             >
               <Type className="w-4 h-4" />
-              <span className="hidden sm:inline">Tampilan</span>
+              <span className="hidden sm:inline">
+                {isEn ? 'Display' : 'Tampilan'}
+              </span>
             </button>
 
             <button
@@ -189,18 +203,28 @@ export function BookReader({
                 setTocOpen((prev) => !prev);
                 setAppearanceOpen(false);
               }}
-              aria-label="Buka daftar isi"
+              aria-label={isEn ? 'Open table of contents' : 'Buka daftar isi'}
               aria-expanded={tocOpen}
               className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-xl border ${theme.border} hover:bg-black/5 transition-colors cursor-pointer`}
             >
               <List className="w-4 h-4" />
-              <span className="hidden sm:inline">Daftar Isi</span>
+              <span className="hidden sm:inline">
+                {isEn ? 'Contents' : 'Daftar Isi'}
+              </span>
             </button>
 
             <button
               type="button"
               onClick={onToggleBookmark}
-              aria-label={isBookmarked ? 'Hapus dari rak' : 'Simpan ke rak'}
+              aria-label={
+                isBookmarked
+                  ? isEn
+                    ? 'Remove from shelf'
+                    : 'Hapus dari rak'
+                  : isEn
+                    ? 'Save to shelf'
+                    : 'Simpan ke rak'
+              }
               className={`inline-flex items-center justify-center w-10 h-10 rounded-xl border ${theme.border} hover:bg-black/5 transition-colors cursor-pointer`}
             >
               <Bookmark
@@ -219,12 +243,16 @@ export function BookReader({
           >
             <div className="flex items-center justify-between mb-4">
               <p className="text-xs font-semibold tracking-wider uppercase">
-                Kenyamanan Membaca
+                {isEn ? 'Reading Comfort' : 'Kenyamanan Membaca'}
               </p>
               <button
                 type="button"
                 onClick={() => setAppearanceOpen(false)}
-                aria-label="Tutup pengaturan tampilan"
+                aria-label={
+                  isEn
+                    ? 'Close display settings'
+                    : 'Tutup pengaturan tampilan'
+                }
                 className="p-1 rounded-md hover:bg-black/5 cursor-pointer"
               >
                 <X className="w-4 h-4" />
@@ -232,7 +260,9 @@ export function BookReader({
             </div>
 
             <div className="mb-4">
-              <p className={`text-xs mb-2 ${theme.muted}`}>Tema Kertas</p>
+              <p className={`text-xs mb-2 ${theme.muted}`}>
+                {isEn ? 'Paper Theme' : 'Tema Kertas'}
+              </p>
               <div className="grid grid-cols-3 gap-2">
                 {(['hangat', 'terang', 'malam'] as ReaderTheme[]).map((t) => {
                   const active = settings.theme === t;
@@ -254,7 +284,7 @@ export function BookReader({
                         style={{ backgroundColor: THEME_STYLES[t].swatch }}
                       />
                       <span className="truncate w-full text-center">
-                        {THEME_STYLES[t].label.split(' ')[0]}
+                        {isEn ? THEME_STYLES[t].labelEn : THEME_STYLES[t].labelId}
                       </span>
                     </button>
                   );
@@ -263,13 +293,15 @@ export function BookReader({
             </div>
 
             <div className="mb-4">
-              <p className={`text-xs mb-2 ${theme.muted}`}>Ukuran Huruf</p>
+              <p className={`text-xs mb-2 ${theme.muted}`}>
+                {isEn ? 'Font Size' : 'Ukuran Huruf'}
+              </p>
               <div className={`grid grid-cols-3 gap-1 p-1 rounded-xl ${theme.surface}`}>
                 {(
                   [
-                    { id: 'kecil', label: 'Kecil' },
-                    { id: 'sedang', label: 'Sedang' },
-                    { id: 'besar', label: 'Besar' },
+                    { id: 'kecil', label: isEn ? 'Small' : 'Kecil' },
+                    { id: 'sedang', label: isEn ? 'Medium' : 'Sedang' },
+                    { id: 'besar', label: isEn ? 'Large' : 'Besar' },
                   ] as { id: ReaderFontSize; label: string }[]
                 ).map((item) => (
                   <button
@@ -291,12 +323,20 @@ export function BookReader({
             </div>
 
             <div>
-              <p className={`text-xs mb-2 ${theme.muted}`}>Jenis Huruf</p>
+              <p className={`text-xs mb-2 ${theme.muted}`}>
+                {isEn ? 'Font Style' : 'Jenis Huruf'}
+              </p>
               <div className={`grid grid-cols-2 gap-1 p-1 rounded-xl ${theme.surface}`}>
                 {(
                   [
-                    { id: 'serif', label: 'Serif Klasik' },
-                    { id: 'sans', label: 'Sans Bersih' },
+                    {
+                      id: 'serif',
+                      label: isEn ? 'Classic Serif' : 'Serif Klasik',
+                    },
+                    {
+                      id: 'sans',
+                      label: isEn ? 'Clean Sans' : 'Sans Bersih',
+                    },
                   ] as { id: ReaderFontFamily; label: string }[]
                 ).map((item) => (
                   <button
@@ -326,11 +366,15 @@ export function BookReader({
             className={`w-80 max-w-full shrink-0 border-r ${theme.border} ${theme.surface} overflow-y-auto p-6 z-20`}
           >
             <div className="flex items-center justify-between mb-5">
-              <h2 className="font-serif text-xl font-semibold">Daftar Isi</h2>
+              <h2 className="font-serif text-xl font-semibold">
+                {isEn ? 'Table of Contents' : 'Daftar Isi'}
+              </h2>
               <button
                 type="button"
                 onClick={() => setTocOpen(false)}
-                aria-label="Tutup daftar isi"
+                aria-label={
+                  isEn ? 'Close table of contents' : 'Tutup daftar isi'
+                }
                 className="p-1.5 rounded-lg hover:bg-black/5 cursor-pointer"
               >
                 <X className="w-4 h-4" />
@@ -358,7 +402,11 @@ export function BookReader({
                     <div className="flex items-center justify-between text-[11px] opacity-80 mb-0.5 tabular-nums">
                       <span>{item.number}</span>
                       <span>
-                        {done ? 'Selesai' : `${item.readingTimeMinutes} mnt`}
+                        {done
+                          ? isEn
+                            ? 'Done'
+                            : 'Selesai'
+                          : `${item.readingTimeMinutes} ${isEn ? 'min' : 'mnt'}`}
                       </span>
                     </div>
                     <p className="text-sm font-medium leading-snug">
@@ -378,7 +426,10 @@ export function BookReader({
           <article className="max-w-2xl mx-auto">
             <header className={`pb-8 mb-8 border-b ${theme.border}`}>
               <p className={`font-mono text-xs tracking-widest uppercase mb-3 tabular-nums ${theme.muted}`}>
-                {chapter.number} · Estimasi {chapter.readingTimeMinutes} menit baca
+                {chapter.number} ·{' '}
+                {isEn
+                  ? `Est. ${chapter.readingTimeMinutes} min read`
+                  : `Estimasi ${chapter.readingTimeMinutes} menit baca`}
               </p>
               <h1 className="font-serif text-3xl sm:text-4xl lg:text-[2.65rem] font-medium leading-tight editorial-balance">
                 {chapter.title}
@@ -429,7 +480,7 @@ export function BookReader({
                 }`}
               >
                 <ChevronLeft className="w-4 h-4" />
-                <span>Bab Sebelumnya</span>
+                <span>{isEn ? 'Previous Chapter' : 'Bab Sebelumnya'}</span>
               </button>
 
               <div className="flex items-center justify-center gap-3">
@@ -442,7 +493,13 @@ export function BookReader({
                 >
                   <Check className="w-3.5 h-3.5 text-[#B5536E]" />
                   <span>
-                    {isCurrentCompleted ? 'Bab Ditandai Selesai' : 'Tandai Selesai'}
+                    {isCurrentCompleted
+                      ? isEn
+                        ? 'Marked Complete'
+                        : 'Bab Ditandai Selesai'
+                      : isEn
+                        ? 'Mark Complete'
+                        : 'Tandai Selesai'}
                   </span>
                 </button>
 
@@ -452,7 +509,7 @@ export function BookReader({
                     onClick={handleNextChapter}
                     className={`inline-flex items-center justify-center gap-2 px-5 py-2.5 text-sm font-medium rounded-xl transition-colors cursor-pointer ${theme.accentBtn}`}
                   >
-                    <span>Bab Selanjutnya</span>
+                    <span>{isEn ? 'Next Chapter' : 'Bab Selanjutnya'}</span>
                     <ChevronRight className="w-4 h-4" />
                   </button>
                 ) : (
@@ -464,7 +521,9 @@ export function BookReader({
                     }}
                     className={`inline-flex items-center justify-center gap-2 px-5 py-2.5 text-sm font-medium rounded-xl transition-colors cursor-pointer ${theme.accentBtn}`}
                   >
-                    <span>Selesai Membaca Buku</span>
+                    <span>
+                      {isEn ? 'Finish Reading Book' : 'Selesai Membaca Buku'}
+                    </span>
                   </button>
                 )}
               </div>

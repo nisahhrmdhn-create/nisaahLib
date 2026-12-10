@@ -1,9 +1,10 @@
 import { BookOpen, Clock, Trash2 } from 'lucide-react';
-import { Book, ReadingHistoryLog, ReadingProgress } from '../types/library';
+import { AppLanguage, Book, ReadingHistoryLog, ReadingProgress } from '../types/library';
 import { formatDateTimeId } from '../utils/formatters';
 import { BookCover } from './BookCover';
 
 interface UserHistoryViewProps {
+  language?: AppLanguage;
   books: Book[];
   progressMap: Record<string, ReadingProgress>;
   historyLogs: ReadingHistoryLog[];
@@ -13,6 +14,7 @@ interface UserHistoryViewProps {
 }
 
 export function UserHistoryView({
+  language = 'id',
   books,
   progressMap,
   historyLogs,
@@ -20,6 +22,7 @@ export function UserHistoryView({
   onClearHistory,
   onBrowseCatalog,
 }: UserHistoryViewProps) {
+  const isEn = language === 'en';
   const progressEntries = Object.values(progressMap).sort((a, b) =>
     b.lastReadAt.localeCompare(a.lastReadAt)
   );
@@ -41,65 +44,86 @@ export function UserHistoryView({
       {/* Reading Activity Metrics */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <div className="bg-[#FFFFFF] border border-[#EEDCE2] rounded-2xl p-5">
-          <p className="text-xs text-[#8C767F]">Judul Pernah Dibuka</p>
+          <p className="text-xs text-[#8C767F]">
+            {isEn ? 'Titles Opened' : 'Judul Pernah Dibuka'}
+          </p>
           <p className="font-serif text-3xl font-semibold text-[#2D2226] tabular-nums mt-1">
-            {progressEntries.length} Buku
+            {progressEntries.length}{' '}
+            {isEn ? (progressEntries.length === 1 ? 'Book' : 'Books') : 'Buku'}
           </p>
           <p className="text-xs text-[#6E5A62] mt-1">
-            Tersimpan otomatis di ruang baca
+            {isEn
+              ? 'Auto-saved in the online reader'
+              : 'Tersimpan otomatis di ruang baca'}
           </p>
         </div>
 
         <div className="bg-[#FFFFFF] border border-[#EEDCE2] rounded-2xl p-5">
-          <p className="text-xs text-[#8C767F]">Bab Diselesaikan</p>
+          <p className="text-xs text-[#8C767F]">
+            {isEn ? 'Chapters Completed' : 'Bab Diselesaikan'}
+          </p>
           <p className="font-serif text-3xl font-semibold text-[#2D2226] tabular-nums mt-1">
-            {totalChaptersFinished} Bab
+            {totalChaptersFinished}{' '}
+            {isEn
+              ? totalChaptersFinished === 1
+                ? 'Chapter'
+                : 'Chapters'
+              : 'Bab'}
           </p>
           <p className="text-xs text-[#6E5A62] mt-1">
-            Akumulasi penyelesaian bacaan
+            {isEn
+              ? 'Cumulative reading progress'
+              : 'Akumulasi penyelesaian bacaan'}
           </p>
         </div>
 
         <div className="bg-[#FFFFFF] border border-[#EEDCE2] rounded-2xl p-5">
-          <p className="text-xs text-[#8C767F]">Estimasi Waktu Baca</p>
+          <p className="text-xs text-[#8C767F]">
+            {isEn ? 'Estimated Reading Time' : 'Estimasi Waktu Baca'}
+          </p>
           <p className="font-serif text-3xl font-semibold text-[#B5536E] tabular-nums mt-1">
-            {totalMinutesRead} Menit
+            {totalMinutesRead}{' '}
+            {isEn ? (totalMinutesRead === 1 ? 'Min' : 'Mins') : 'Menit'}
           </p>
           <p className="text-xs text-[#6E5A62] mt-1">
-            Total durasi sesi tercatat
+            {isEn ? 'Total recorded session time' : 'Total durasi sesi tercatat'}
           </p>
         </div>
       </div>
 
       {/* Continue Reading Section */}
       <section className="space-y-4">
-        <div className="flex items-center justify-between">
+        <div className="flex items-center justify-between gap-4">
           <h2 className="font-serif text-2xl font-semibold text-[#2D2226]">
-            Progres Bacaan Terakhir
+            {isEn ? 'Recent Reading Progress' : 'Progres Bacaan Terakhir'}
           </h2>
           <button
             type="button"
             onClick={onBrowseCatalog}
-            className="text-sm font-medium text-[#B5536E] hover:underline cursor-pointer"
+            className="text-sm font-medium text-[#B5536E] hover:underline cursor-pointer whitespace-nowrap"
           >
-            Jelajahi Koleksi
+            {isEn ? 'Explore Collection' : 'Jelajahi Koleksi'}
           </button>
         </div>
 
         {progressEntries.length === 0 ? (
           <div className="bg-[#FFFFFF] border border-[#EEDCE2] rounded-2xl p-8 text-center">
             <p className="font-serif text-xl font-medium text-[#2D2226] mb-1">
-              Belum ada progres bacaan tercatat
+              {isEn
+                ? 'No reading progress recorded yet'
+                : 'Belum ada progres bacaan tercatat'}
             </p>
             <p className="text-sm text-[#6E5A62] mb-5">
-              Buka salah satu buku dari katalog untuk mulai mencatat jejak bacaan Anda.
+              {isEn
+                ? 'Open any book from the catalog to start tracking your reading history.'
+                : 'Buka salah satu buku dari katalog untuk mulai mencatat jejak bacaan Anda.'}
             </p>
             <button
               type="button"
               onClick={onBrowseCatalog}
               className="px-5 py-2.5 text-sm font-medium text-[#FFFFFF] bg-[#B5536E] hover:bg-[#9E435C] rounded-xl cursor-pointer"
             >
-              Pilih Buku Pertama
+              {isEn ? 'Choose Your First Book' : 'Pilih Buku Pertama'}
             </button>
           </div>
         ) : (
@@ -124,7 +148,9 @@ export function UserHistoryView({
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center justify-between gap-2 text-[11px] text-[#8C767F] mb-0.5 tabular-nums">
                       <span>{currentChapter.number}</span>
-                      <span>{pct}% selesai</span>
+                      <span>
+                        {pct}% {isEn ? 'done' : 'selesai'}
+                      </span>
                     </div>
                     <h3 className="font-serif text-lg font-semibold text-[#2D2226] truncate">
                       {book.title}
@@ -140,7 +166,7 @@ export function UserHistoryView({
                     </div>
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-[11px] text-[#8C767F] tabular-nums">
-                        {formatDateTimeId(prog.lastReadAt)}
+                        {formatDateTimeId(prog.lastReadAt, language)}
                       </span>
                       <button
                         type="button"
@@ -148,7 +174,7 @@ export function UserHistoryView({
                         className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#B5536E] hover:underline cursor-pointer"
                       >
                         <BookOpen className="w-3.5 h-3.5" />
-                        <span>Lanjutkan</span>
+                        <span>{isEn ? 'Resume' : 'Lanjutkan'}</span>
                       </button>
                     </div>
                   </div>
@@ -163,23 +189,25 @@ export function UserHistoryView({
       <section className="space-y-4">
         <div className="flex items-center justify-between gap-4">
           <h2 className="font-serif text-2xl font-semibold text-[#2D2226]">
-            Log Historis Sesi Membaca
+            {isEn ? 'Reading Session Log' : 'Log Historis Sesi Membaca'}
           </h2>
           {historyLogs.length > 0 && (
             <button
               type="button"
               onClick={onClearHistory}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#A62639] bg-[#FDE8EA] hover:bg-[#FAD6DA] rounded-lg cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#A62639] bg-[#FDE8EA] hover:bg-[#FAD6DA] rounded-lg cursor-pointer whitespace-nowrap"
             >
               <Trash2 className="w-3.5 h-3.5" />
-              <span>Bersihkan Log</span>
+              <span>{isEn ? 'Clear Log' : 'Bersihkan Log'}</span>
             </button>
           )}
         </div>
 
         {historyLogs.length === 0 ? (
           <div className="bg-[#FFFFFF] border border-[#EEDCE2] rounded-2xl p-6 text-sm text-[#6E5A62]">
-            Belum ada catatan sesi membaca yang tersimpan.
+            {isEn
+              ? 'No saved reading sessions yet.'
+              : 'Belum ada catatan sesi membaca yang tersimpan.'}
           </div>
         ) : (
           <div className="bg-[#FFFFFF] border border-[#EEDCE2] rounded-2xl divide-y divide-[#F4E6EB]">
@@ -207,8 +235,10 @@ export function UserHistoryView({
                         </span>
                       </p>
                       <p className="text-xs text-[#8C767F] mt-0.5 tabular-nums">
-                        Dibuka pada {formatDateTimeId(log.readAt)} · Estimasi{' '}
-                        {log.durationMinutes} menit
+                        {isEn ? 'Opened on' : 'Dibuka pada'}{' '}
+                        {formatDateTimeId(log.readAt, language)} ·{' '}
+                        {isEn ? 'Est.' : 'Estimasi'} {log.durationMinutes}{' '}
+                        {isEn ? 'min' : 'menit'}
                       </p>
                     </div>
                   </div>
@@ -216,9 +246,9 @@ export function UserHistoryView({
                   <button
                     type="button"
                     onClick={() => onReadBook(book, chapIndex)}
-                    className="self-start sm:self-center px-3.5 py-1.5 text-xs font-semibold text-[#783447] bg-[#FAF2F4] hover:bg-[#F3E2E8] border border-[#EEDCE2] rounded-lg cursor-pointer shrink-0"
+                    className="self-start sm:self-center px-3.5 py-1.5 text-xs font-semibold text-[#783447] bg-[#FAF2F4] hover:bg-[#F3E2E8] border border-[#EEDCE2] rounded-lg cursor-pointer shrink-0 whitespace-nowrap"
                   >
-                    Buka Bab
+                    {isEn ? 'Open Chapter' : 'Buka Bab'}
                   </button>
                 </div>
               );

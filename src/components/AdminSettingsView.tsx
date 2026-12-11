@@ -1,5 +1,17 @@
 import { useEffect, useState } from 'react';
-import { Check, Globe, Palette, RotateCcw, Save, Type } from 'lucide-react';
+import {
+  Check,
+  Copy,
+  Eye,
+  EyeOff,
+  Globe,
+  KeyRound,
+  Palette,
+  RefreshCw,
+  RotateCcw,
+  Save,
+  Type,
+} from 'lucide-react';
 import {
   AdminProfile,
   AppFontSize,
@@ -16,6 +28,7 @@ interface AdminSettingsViewProps {
   appPreferences: AppPreferences;
   policy: LibraryPolicySettings;
   adminProfile: AdminProfile;
+  adminInviteCode?: string;
   allAccounts: PublicAccount[];
   currentAccountId: string;
   onSaveSettings: (
@@ -26,6 +39,7 @@ interface AdminSettingsViewProps {
     newUsername: string;
     newPassword?: string;
   }) => void;
+  onRotateAdminInviteCode?: () => Promise<void> | void;
   onNotify: (msg: string) => void;
   onResetAllData: () => void;
 }
@@ -34,10 +48,12 @@ export function AdminSettingsView({
   appPreferences,
   policy,
   adminProfile,
+  adminInviteCode,
   allAccounts,
   currentAccountId,
   onSaveSettings,
   onUpdateCredentials,
+  onRotateAdminInviteCode,
   onNotify,
   onResetAllData,
 }: AdminSettingsViewProps) {
@@ -45,6 +61,9 @@ export function AdminSettingsView({
   const [draftAppPrefs, setDraftAppPrefs] =
     useState<AppPreferences>(appPreferences);
   const [savedFlag, setSavedFlag] = useState(false);
+  const [showInviteCode, setShowInviteCode] = useState(false);
+  const [copiedInvite, setCopiedInvite] = useState(false);
+  const [rotatingInvite, setRotatingInvite] = useState(false);
 
   useEffect(() => {
     setPolicyForm(policy);
@@ -357,6 +376,116 @@ export function AdminSettingsView({
         onUpdateCredentials={onUpdateCredentials}
         onNotify={onNotify}
       />
+
+      {adminInviteCode && (
+        <section className="bg-[#FFFFFF] border border-[#EEDCE2] rounded-2xl p-6 space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-[#F2E3E8] pb-4">
+            <div>
+              <h3 className="font-serif text-xl font-semibold text-[#2D2226] inline-flex items-center gap-2">
+                <KeyRound className="w-4 h-4 text-[#7D3148]" />
+                <span>
+                  {isEn
+                    ? 'Admin Registration Invite Token'
+                    : 'Token Undangan Pendaftaran Admin'}
+                </span>
+              </h3>
+              <p className="text-xs text-[#6E5A62] mt-0.5">
+                {isEn
+                  ? 'Share this access token only with authorized librarians registering through the Admin Registration Portal.'
+                  : 'Bagikan token akses ini hanya kepada calon pustakawan resmi yang mendaftar melalui Portal Daftar Admin.'}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+            <div className="flex-1 flex items-center justify-between gap-2 px-4 py-2.5 bg-[#FAF2F4] border border-[#EEDCE2] rounded-xl">
+              <code className="font-mono text-sm font-semibold text-[#7D3148] tracking-wide select-all">
+                {showInviteCode ? adminInviteCode : 'PN-ADM-••••-••••'}
+              </code>
+              <button
+                type="button"
+                onClick={() => setShowInviteCode((prev) => !prev)}
+                aria-label={
+                  showInviteCode
+                    ? isEn
+                      ? 'Hide invite token'
+                      : 'Sembunyikan token'
+                    : isEn
+                      ? 'Show invite token'
+                      : 'Tampilkan token'
+                }
+                className="p-1.5 text-[#6E5A62] hover:text-[#2D2226] rounded-lg cursor-pointer"
+              >
+                {showInviteCode ? (
+                  <EyeOff className="w-4 h-4" />
+                ) : (
+                  <Eye className="w-4 h-4" />
+                )}
+              </button>
+            </div>
+
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={async () => {
+                  try {
+                    await navigator.clipboard.writeText(adminInviteCode);
+                    setCopiedInvite(true);
+                    onNotify(
+                      isEn
+                        ? 'Admin invite token copied to clipboard.'
+                        : 'Token undangan admin disalin ke clipboard.'
+                    );
+                    setTimeout(() => setCopiedInvite(false), 2000);
+                  } catch {
+                    setShowInviteCode(true);
+                  }
+                }}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2.5 text-xs font-medium text-[#7D3148] bg-[#FAF2F4] hover:bg-[#F3E2E8] border border-[#EEDCE2] rounded-xl cursor-pointer whitespace-nowrap"
+              >
+                {copiedInvite ? (
+                  <Check className="w-3.5 h-3.5 text-[#1E6B45]" />
+                ) : (
+                  <Copy className="w-3.5 h-3.5" />
+                )}
+                <span>
+                  {copiedInvite
+                    ? isEn
+                      ? 'Copied'
+                      : 'Disalin'
+                    : isEn
+                      ? 'Copy Token'
+                      : 'Salin Token'}
+                </span>
+              </button>
+
+              {onRotateAdminInviteCode && (
+                <button
+                  type="button"
+                  disabled={rotatingInvite}
+                  onClick={async () => {
+                    setRotatingInvite(true);
+                    try {
+                      await onRotateAdminInviteCode();
+                      setShowInviteCode(true);
+                    } finally {
+                      setRotatingInvite(false);
+                    }
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2.5 text-xs font-semibold text-[#FFFFFF] bg-[#7D3148] hover:bg-[#66263A] disabled:opacity-60 rounded-xl cursor-pointer whitespace-nowrap"
+                >
+                  <RefreshCw
+                    className={`w-3.5 h-3.5 ${rotatingInvite ? 'animate-spin' : ''}`}
+                  />
+                  <span>
+                    {isEn ? 'Rotate Token' : 'Perbarui Token'}
+                  </span>
+                </button>
+              )}
+            </div>
+          </div>
+        </section>
+      )}
 
       <section className="bg-[#FFFFFF] border border-[#EEDCE2] rounded-2xl p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>

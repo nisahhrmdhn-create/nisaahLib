@@ -24,6 +24,8 @@ export interface AppPreferences {
 
 export type AppRole = 'user' | 'admin';
 
+export type AdminTier = 'super_admin' | 'admin_konten' | 'admin_keuangan';
+
 export interface AuthSession {
   role: AppRole;
   username: string;
@@ -139,6 +141,7 @@ export interface FineRecord {
 export interface RegisteredAccount {
   id: string;
   role: AppRole;
+  adminTier?: AdminTier;
   username: string;
   email: string;
   password?: string;
@@ -173,6 +176,7 @@ export interface AdminProfile {
   email: string;
   phone: string;
   roleTitle: string;
+  adminTier?: AdminTier;
   department: string;
   shiftSchedule: string;
   joinedAt: string;

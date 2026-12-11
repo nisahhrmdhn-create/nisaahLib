@@ -1,5 +1,6 @@
 import type {
   AdminProfile,
+  AdminTier,
   AppPreferences,
   AppRole,
   Book,
@@ -26,6 +27,7 @@ export interface ServerStateSnapshot {
   fines: FineRecord[];
   members?: MemberRecord[];
   adminProfile?: AdminProfile;
+  adminInviteCode?: string;
   userProfile?: UserProfile;
   userNotifications?: UserNotificationSettings;
   bookmarks?: string[];
@@ -135,6 +137,70 @@ export async function apiSignup(payload: {
   password: string;
 }): Promise<AuthSuccessResponse> {
   const res = await apiRequest<AuthSuccessResponse>('/api/auth/signup', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+  setAuthToken(res.token);
+  return res;
+}
+
+export async function apiFetchAdminCaptcha(): Promise<{
+  question: string;
+  captchaToken: string;
+}> {
+  return apiRequest<{ question: string; captchaToken: string }>(
+    '/api/auth/admin-captcha'
+  );
+}
+
+export async function apiSendAdminSignupOtp(email: string): Promise<{
+  ok: boolean;
+  otpToken: string;
+  previewCode: string;
+  email: string;
+}> {
+  return apiRequest<{
+    ok: boolean;
+    otpToken: string;
+    previewCode: string;
+    email: string;
+  }>('/api/auth/admin-otp/send', {
+    method: 'POST',
+    body: JSON.stringify({ email }),
+  });
+}
+
+export async function apiVerifyAdminSignupOtp(payload: {
+  email: string;
+  otp: string;
+  otpToken: string;
+}): Promise<{
+  ok: boolean;
+  verifiedEmailToken: string;
+  email: string;
+}> {
+  return apiRequest<{
+    ok: boolean;
+    verifiedEmailToken: string;
+    email: string;
+  }>('/api/auth/admin-otp/verify', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function apiAdminSignup(payload: {
+  name: string;
+  email: string;
+  username: string;
+  password: string;
+  adminTier: AdminTier;
+  inviteCode: string;
+  captchaToken: string;
+  captchaAnswer: string;
+  verifiedEmailToken: string;
+}): Promise<AuthSuccessResponse> {
+  const res = await apiRequest<AuthSuccessResponse>('/api/auth/admin-signup', {
     method: 'POST',
     body: JSON.stringify(payload),
   });
@@ -438,6 +504,12 @@ export async function apiAdminSaveSettings(payload: {
   return apiRequest<ServerStateSnapshot>('/api/admin/settings', {
     method: 'PUT',
     body: JSON.stringify(payload),
+  });
+}
+
+export async function apiAdminRotateInviteCode(): Promise<ServerStateSnapshot> {
+  return apiRequest<ServerStateSnapshot>('/api/admin/invite-code/rotate', {
+    method: 'POST',
   });
 }
 

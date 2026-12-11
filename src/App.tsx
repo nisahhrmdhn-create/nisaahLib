@@ -44,6 +44,7 @@ import {
   apiAdminOverdueLoan,
   apiAdminResetData,
   apiAdminReturnLoan,
+  apiAdminRotateInviteCode,
   apiAdminSaveProfile,
   apiAdminSaveSettings,
   apiAdminSetMemberStatus,
@@ -144,6 +145,9 @@ export default function App() {
   const [adminProfile, setAdminProfile] = useState<AdminProfile>(
     INITIAL_ADMIN_PROFILE
   );
+  const [adminInviteCode, setAdminInviteCode] = useState<string | undefined>(
+    undefined
+  );
   const [userNotifications, setUserNotifications] =
     useState<UserNotificationSettings>(INITIAL_USER_NOTIFICATIONS);
   const [libraryPolicy, setLibraryPolicy] = useState<LibraryPolicySettings>(
@@ -224,7 +228,9 @@ export default function App() {
     if (snapshot.role === 'admin') {
       if (snapshot.members) setMembers(snapshot.members);
       if (snapshot.adminProfile) setAdminProfile(snapshot.adminProfile);
+      setAdminInviteCode(snapshot.adminInviteCode);
     } else {
+      setAdminInviteCode(undefined);
       if (snapshot.userProfile) setUserProfile(snapshot.userProfile);
       if (snapshot.userNotifications)
         setUserNotifications(snapshot.userNotifications);
@@ -446,9 +452,13 @@ export default function App() {
     if (res.role === 'admin') {
       setAdminTab('ringkasan');
       showToast(
-        accountLangEn
-          ? `Welcome back on duty, ${res.adminProfile?.name ?? res.currentAccount.name}.`
-          : `Selamat bertugas, ${res.adminProfile?.name ?? res.currentAccount.name}.`
+        res.isNewRegistration
+          ? accountLangEn
+            ? `Admin account activated! Welcome on duty, ${res.adminProfile?.name ?? res.currentAccount.name}.`
+            : `Akun admin berhasil terdaftar & aktif! Selamat bertugas, ${res.adminProfile?.name ?? res.currentAccount.name}.`
+          : accountLangEn
+            ? `Welcome back on duty, ${res.adminProfile?.name ?? res.currentAccount.name}.`
+            : `Selamat bertugas, ${res.adminProfile?.name ?? res.currentAccount.name}.`
       );
     } else {
       setUserTab('katalog');
@@ -1313,6 +1323,7 @@ export default function App() {
                   appPreferences={appPreferences}
                   policy={libraryPolicy}
                   adminProfile={adminProfile}
+                  adminInviteCode={adminInviteCode}
                   allAccounts={accounts}
                   currentAccountId={currentAccount?.id ?? 'adm-rani-01'}
                   onSaveSettings={async (nextPolicy, nextAppPrefs) => {
@@ -1332,6 +1343,19 @@ export default function App() {
                     }
                   }}
                   onUpdateCredentials={handleUpdateAccountCredentials}
+                  onRotateAdminInviteCode={async () => {
+                    try {
+                      const state = await apiAdminRotateInviteCode();
+                      applyServerSnapshot(state);
+                      showToast(
+                        isEn
+                          ? 'New admin invite token generated.'
+                          : 'Token undangan admin baru berhasil dibuat.'
+                      );
+                    } catch (err) {
+                      handleApiError(err);
+                    }
+                  }}
                   onNotify={showToast}
                   onResetAllData={handleResetAllData}
                 />

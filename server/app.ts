@@ -20,6 +20,7 @@ import {
 } from '../src/data/seedState.ts';
 import type {
   AdminProfile,
+  AdminTier,
   AppPreferences,
   AppRole,
   Book,
@@ -39,6 +40,7 @@ import type {
 interface StoredAccount {
   id: string;
   role: AppRole;
+  adminTier?: AdminTier;
   username: string;
   email: string;
   name: string;
@@ -54,6 +56,8 @@ interface LibraryStore {
   members: MemberRecord[];
   userProfiles: Record<string, UserProfile>;
   adminProfile: AdminProfile;
+  adminProfiles?: Record<string, AdminProfile>;
+  adminInviteCode?: string;
   appPreferencesMap: Record<string, AppPreferences>;
   userNotificationsByUser: Record<string, UserNotificationSettings>;
   libraryPolicy: LibraryPolicySettings;
@@ -101,6 +105,35 @@ interface ResetPayload {
   iat: number;
   exp: number;
 }
+
+interface CaptchaPayload {
+  typ: 'captcha';
+  ans: number;
+  iat: number;
+  exp: number;
+}
+
+interface AdminOtpPayload {
+  typ: 'admin_otp';
+  email: string;
+  codeHash: string;
+  iat: number;
+  exp: number;
+}
+
+interface VerifiedAdminEmailPayload {
+  typ: 'admin_email_verified';
+  email: string;
+  iat: number;
+  exp: number;
+}
+
+type SignedTokenPayload =
+  | SessionPayload
+  | ResetPayload
+  | CaptchaPayload
+  | AdminOtpPayload
+  | VerifiedAdminEmailPayload;
 
 interface PendingOtpEntry {
   codeHash: string;
@@ -232,7 +265,42 @@ function hashShortToken(val: string): string {
     .digest('hex');
 }
 
-function signPayload(payload: SessionPayload | ResetPayload): string {
+function constantTimeCompare(a: string, b: string): boolean {
+  const hashA = crypto.createHash('sha256').update(a).digest();
+  const hashB = crypto.createHash('sha256').update(b).digest();
+  return crypto.timingSafeEqual(hashA, hashB);
+}
+
+function generateInviteCode(): string {
+  const hex = crypto.randomBytes(4).toString('hex').toUpperCase();
+  return `PN-ADM-${hex.slice(0, 4)}-${hex.slice(4, 8)}`;
+}
+
+function mapAdminTierRoleTitle(tier: AdminTier | undefined): string {
+  switch (tier) {
+    case 'admin_konten':
+      return 'Admin Kurasi & Konten';
+    case 'admin_keuangan':
+      return 'Admin Keuangan & Denda';
+    case 'super_admin':
+    default:
+      return 'Super Admin Perpustakaan';
+  }
+}
+
+function mapAdminTierDepartment(tier: AdminTier | undefined): string {
+  switch (tier) {
+    case 'admin_konten':
+      return 'Divisi Katalog & Naskah Digital';
+    case 'admin_keuangan':
+      return 'Divisi Sirkulasi & Administrasi Denda';
+    case 'super_admin':
+    default:
+      return 'Divisi Tata Kelola & Layanan Inti';
+  }
+}
+
+function signPayload(payload: SignedTokenPayload): string {
   const encoded = Buffer.from(JSON.stringify(payload)).toString('base64url');
   const sig = crypto
     .createHmac('sha256', SESSION_SECRET)
@@ -241,7 +309,7 @@ function signPayload(payload: SessionPayload | ResetPayload): string {
   return `${encoded}.${sig}`;
 }
 
-function verifySignedToken<T extends SessionPayload | ResetPayload>(
+function verifySignedToken<T extends SignedTokenPayload>(
   token: string,
   expectedType: T['typ']
 ): T | null {
@@ -464,6 +532,9 @@ function buildInitialStore(): LibraryStore {
     return {
       id: acc.id,
       role: acc.role,
+      ...(acc.role === 'admin'
+        ? { adminTier: acc.adminTier ?? 'super_admin' }
+        : {}),
       username: acc.username,
       email: acc.email,
       name: acc.name,
@@ -473,6 +544,11 @@ function buildInitialStore(): LibraryStore {
 
   const userProfiles: Record<string, UserProfile> = {
     [INITIAL_USER_PROFILE.id]: structuredClone(INITIAL_USER_PROFILE),
+  };
+
+  const primaryAdminProfile: AdminProfile = {
+    ...structuredClone(INITIAL_ADMIN_PROFILE),
+    adminTier: 'super_admin',
   };
 
   const members: MemberRecord[] = structuredClone(INITIAL_MEMBERS).map((m) => {
@@ -490,7 +566,11 @@ function buildInitialStore(): LibraryStore {
     fines: structuredClone(INITIAL_FINES),
     members,
     userProfiles,
-    adminProfile: structuredClone(INITIAL_ADMIN_PROFILE),
+    adminProfile: primaryAdminProfile,
+    adminProfiles: {
+      'adm-rani-01': structuredClone(primaryAdminProfile),
+    },
+    adminInviteCode: process.env.ADMIN_INVITE_CODE?.trim() || generateInviteCode(),
     appPreferencesMap: {},
     userNotificationsByUser: {
       [INITIAL_USER_PROFILE.id]: structuredClone(INITIAL_USER_NOTIFICATIONS),
@@ -513,6 +593,33 @@ function buildInitialStore(): LibraryStore {
   };
 }
 
+function normalizeLoadedStore(parsed: LibraryStore): LibraryStore {
+  if (!Array.isArray(parsed.deletedAccountIds)) {
+    parsed.deletedAccountIds = [];
+  }
+  if (!parsed.pendingOtps || typeof parsed.pendingOtps !== 'object') {
+    parsed.pendingOtps = {};
+  }
+  if (!parsed.adminProfiles || typeof parsed.adminProfiles !== 'object') {
+    parsed.adminProfiles = {
+      'adm-rani-01': {
+        ...parsed.adminProfile,
+        adminTier: parsed.adminProfile?.adminTier ?? 'super_admin',
+      },
+    };
+  }
+  if (!parsed.adminInviteCode || typeof parsed.adminInviteCode !== 'string') {
+    parsed.adminInviteCode =
+      process.env.ADMIN_INVITE_CODE?.trim() || generateInviteCode();
+  }
+  for (const acc of parsed.accounts) {
+    if (acc.role === 'admin' && !acc.adminTier) {
+      acc.adminTier = 'super_admin';
+    }
+  }
+  return parsed;
+}
+
 function loadStoreFromDisk(): LibraryStore {
   try {
     if (!fs.existsSync(STORE_FILE)) {
@@ -530,13 +637,7 @@ function loadStoreFromDisk(): LibraryStore {
     ) {
       throw new Error('Malformed store file');
     }
-    if (!Array.isArray(parsed.deletedAccountIds)) {
-      parsed.deletedAccountIds = [];
-    }
-    if (!parsed.pendingOtps || typeof parsed.pendingOtps !== 'object') {
-      parsed.pendingOtps = {};
-    }
-    return parsed;
+    return normalizeLoadedStore(parsed);
   } catch (err) {
     console.error('Failed to read store, initializing defaults:', err);
     const initial = buildInitialStore();
@@ -579,13 +680,7 @@ async function fetchRemoteKvStore(): Promise<RemoteKvFetchResult> {
       Array.isArray(parsed.accounts) &&
       Array.isArray(parsed.members)
     ) {
-      if (!Array.isArray(parsed.deletedAccountIds)) {
-        parsed.deletedAccountIds = [];
-      }
-      if (!parsed.pendingOtps || typeof parsed.pendingOtps !== 'object') {
-        parsed.pendingOtps = {};
-      }
-      return { status: 'ok', store: parsed };
+      return { status: 'ok', store: normalizeLoadedStore(parsed) };
     }
     return { status: 'error' };
   } catch {
@@ -654,10 +749,51 @@ async function persistStore(notify = true): Promise<void> {
   }
 }
 
+function getEffectiveInviteCode(): string {
+  if (!store.adminInviteCode) {
+    store.adminInviteCode =
+      process.env.ADMIN_INVITE_CODE?.trim() || generateInviteCode();
+  }
+  return store.adminInviteCode;
+}
+
+function resolveAdminProfileForAccount(account: StoredAccount): AdminProfile {
+  const fromMap = store.adminProfiles?.[account.id];
+  if (fromMap) {
+    return {
+      ...fromMap,
+      adminTier: fromMap.adminTier ?? account.adminTier ?? 'super_admin',
+    };
+  }
+  if (account.id === 'adm-rani-01') {
+    return {
+      ...store.adminProfile,
+      adminTier: store.adminProfile.adminTier ?? account.adminTier ?? 'super_admin',
+    };
+  }
+  const tier = account.adminTier ?? 'super_admin';
+  return {
+    staffCode: 'PN-STF-002',
+    username: account.username,
+    name: account.name,
+    email: account.email,
+    phone: '',
+    roleTitle: mapAdminTierRoleTitle(tier),
+    adminTier: tier,
+    department: mapAdminTierDepartment(tier),
+    shiftSchedule: 'Senin–Sabtu, 08:00–16:00 WIB',
+    joinedAt: getTodayIso(),
+    bio: 'Administrator pengelola layanan perpustakaan digital Pustaka Nirmala.',
+  };
+}
+
 function toPublicAccount(acc: StoredAccount): PublicAccount {
   return {
     id: acc.id,
     role: acc.role,
+    ...(acc.role === 'admin'
+      ? { adminTier: acc.adminTier ?? 'super_admin' }
+      : {}),
     username: acc.username,
     email: acc.email,
     name: acc.name,
@@ -669,6 +805,9 @@ function buildStateForAccount(account: StoredAccount) {
     store.appPreferencesMap[account.id] ?? INITIAL_APP_PREFERENCES;
 
   if (account.role === 'admin') {
+    const adminProfile = resolveAdminProfileForAccount(account);
+    const effectiveTier =
+      adminProfile.adminTier ?? account.adminTier ?? 'super_admin';
     return {
       version: store.version,
       role: 'admin' as const,
@@ -678,7 +817,10 @@ function buildStateForAccount(account: StoredAccount) {
       loans: store.loans,
       fines: store.fines,
       members: store.members,
-      adminProfile: store.adminProfile,
+      adminProfile,
+      ...(effectiveTier === 'super_admin'
+        ? { adminInviteCode: getEffectiveInviteCode() }
+        : {}),
       libraryPolicy: store.libraryPolicy,
       appPreferences,
     };
@@ -1244,6 +1386,295 @@ export function createApiApp(): express.Express {
     });
   });
 
+  // Admin Registration: CAPTCHA challenge
+  app.get('/api/auth/admin-captcha', (_req, res) => {
+    const useSub = Math.random() < 0.35;
+    const a = Math.floor(4 + Math.random() * 15);
+    const b = useSub
+      ? Math.floor(1 + Math.random() * (a - 2))
+      : Math.floor(2 + Math.random() * 14);
+    const ans = useSub ? a - b : a + b;
+    const question = useSub ? `${a} - ${b} = ?` : `${a} + ${b} = ?`;
+    const nowSec = Math.floor(Date.now() / 1000);
+    const captchaToken = signPayload({
+      typ: 'captcha',
+      ans,
+      iat: nowSec,
+      exp: nowSec + 10 * 60,
+    });
+    res.json({ question, captchaToken });
+  });
+
+  // Admin Registration: Send Email OTP verification
+  app.post('/api/auth/admin-otp/send', (req, res) => {
+    const cleanEmail =
+      typeof req.body?.email === 'string'
+        ? req.body.email.trim().toLowerCase().slice(0, 120)
+        : '';
+    if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      res
+        .status(400)
+        .json({ message: 'Masukkan alamat email kerja yang valid.' });
+      return;
+    }
+
+    const emailExists = store.accounts.some(
+      (acc) => acc.email.toLowerCase() === cleanEmail
+    );
+    if (emailExists) {
+      res.status(409).json({
+        message: 'Email tersebut sudah terdaftar pada akun Pustaka Nirmala.',
+      });
+      return;
+    }
+
+    const code = String(Math.floor(100000 + Math.random() * 900000));
+    const nowSec = Math.floor(Date.now() / 1000);
+    const otpToken = signPayload({
+      typ: 'admin_otp',
+      email: cleanEmail,
+      codeHash: hashShortToken(code),
+      iat: nowSec,
+      exp: nowSec + 10 * 60,
+    });
+
+    res.json({
+      ok: true,
+      otpToken,
+      previewCode: code,
+      email: cleanEmail,
+    });
+  });
+
+  // Admin Registration: Verify Email OTP
+  app.post('/api/auth/admin-otp/verify', (req, res) => {
+    const cleanEmail =
+      typeof req.body?.email === 'string'
+        ? req.body.email.trim().toLowerCase().slice(0, 120)
+        : '';
+    const otpInput =
+      typeof req.body?.otp === 'string' ? req.body.otp.trim() : '';
+    const otpToken =
+      typeof req.body?.otpToken === 'string' ? req.body.otpToken : '';
+
+    const payload = verifySignedToken<AdminOtpPayload>(otpToken, 'admin_otp');
+    if (!payload || payload.email !== cleanEmail) {
+      res.status(400).json({
+        message: 'Sesi OTP kedaluwarsa atau email berubah. Kirim ulang OTP.',
+      });
+      return;
+    }
+
+    if (
+      !otpInput ||
+      !constantTimeCompare(hashShortToken(otpInput), payload.codeHash)
+    ) {
+      res
+        .status(400)
+        .json({ message: 'Kode OTP email admin 6 digit tidak sesuai.' });
+      return;
+    }
+
+    const nowSec = Math.floor(Date.now() / 1000);
+    const verifiedEmailToken = signPayload({
+      typ: 'admin_email_verified',
+      email: cleanEmail,
+      iat: nowSec,
+      exp: nowSec + 30 * 60,
+    });
+
+    res.json({
+      ok: true,
+      verifiedEmailToken,
+      email: cleanEmail,
+    });
+  });
+
+  // Admin Sign Up (with Invite Token, CAPTCHA, Email OTP & Role Tier)
+  app.post('/api/auth/admin-signup', async (req, res) => {
+    const cleanName =
+      typeof req.body?.name === 'string'
+        ? req.body.name.trim().slice(0, 100)
+        : '';
+    const cleanEmail =
+      typeof req.body?.email === 'string'
+        ? req.body.email.trim().toLowerCase().slice(0, 120)
+        : '';
+    const cleanUsername =
+      typeof req.body?.username === 'string'
+        ? req.body.username
+            .trim()
+            .toLowerCase()
+            .replace(/\s+/g, '')
+            .slice(0, 50)
+        : '';
+    const rawPassword =
+      typeof req.body?.password === 'string' ? req.body.password : '';
+    const requestedTier = req.body?.adminTier;
+    const inviteCodeInput =
+      typeof req.body?.inviteCode === 'string'
+        ? req.body.inviteCode.trim()
+        : '';
+    const captchaToken =
+      typeof req.body?.captchaToken === 'string' ? req.body.captchaToken : '';
+    const captchaAnswerRaw =
+      typeof req.body?.captchaAnswer === 'string' ||
+      typeof req.body?.captchaAnswer === 'number'
+        ? String(req.body.captchaAnswer).trim()
+        : '';
+    const verifiedEmailToken =
+      typeof req.body?.verifiedEmailToken === 'string'
+        ? req.body.verifiedEmailToken
+        : '';
+
+    if (
+      !cleanName ||
+      !cleanEmail ||
+      !cleanUsername ||
+      !rawPassword ||
+      !inviteCodeInput
+    ) {
+      res.status(400).json({
+        message: 'Harap lengkapi seluruh kolom identitas, kata sandi, dan token akses admin.',
+      });
+      return;
+    }
+
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      res
+        .status(400)
+        .json({ message: 'Format email kerja admin tidak valid.' });
+      return;
+    }
+
+    if (cleanUsername.length < 4 || !/^[a-z0-9._-]+$/.test(cleanUsername)) {
+      res.status(400).json({
+        message:
+          'Username admin minimal 4 karakter (hanya huruf, angka, titik, garis bawah, atau tanda hubung).',
+      });
+      return;
+    }
+
+    const hasLetter = /[A-Za-z]/.test(rawPassword);
+    const hasNumOrSym = /[0-9!@#$%^&*()_+\-=[\]{};':"\\|,.<>/?]/.test(
+      rawPassword
+    );
+    if (rawPassword.length < 8 || !hasLetter || !hasNumOrSym) {
+      res.status(400).json({
+        message:
+          'Kata sandi admin minimal 8 karakter dengan kombinasi huruf dan angka/simbol.',
+      });
+      return;
+    }
+
+    const validTier: AdminTier =
+      requestedTier === 'admin_konten' ||
+      requestedTier === 'admin_keuangan' ||
+      requestedTier === 'super_admin'
+        ? requestedTier
+        : 'admin_konten';
+
+    const storeInvite = getEffectiveInviteCode();
+    const envInvite = process.env.ADMIN_INVITE_CODE?.trim();
+    const validInvite =
+      constantTimeCompare(inviteCodeInput, storeInvite) ||
+      (Boolean(envInvite) && constantTimeCompare(inviteCodeInput, envInvite!));
+
+    if (!validInvite) {
+      res.status(403).json({
+        message:
+          'Kode undangan / token akses admin tidak valid. Hubungi Super Admin untuk mendapatkan token aktif.',
+      });
+      return;
+    }
+
+    const captchaPayload = verifySignedToken<CaptchaPayload>(
+      captchaToken,
+      'captcha'
+    );
+    const parsedCaptchaAns = Number(captchaAnswerRaw);
+    if (
+      !captchaPayload ||
+      !captchaAnswerRaw ||
+      !Number.isFinite(parsedCaptchaAns) ||
+      parsedCaptchaAns !== captchaPayload.ans
+    ) {
+      res.status(400).json({
+        message:
+          'Jawaban CAPTCHA tidak tepat atau kedaluwarsa. Muat ulang tantangan dan coba lagi.',
+      });
+      return;
+    }
+
+    const verifiedEmailPayload =
+      verifySignedToken<VerifiedAdminEmailPayload>(
+        verifiedEmailToken,
+        'admin_email_verified'
+      );
+    if (!verifiedEmailPayload || verifiedEmailPayload.email !== cleanEmail) {
+      res.status(403).json({
+        message:
+          'Email kerja belum diverifikasi dengan kode OTP. Klik Kirim OTP dan verifikasi email terlebih dahulu.',
+      });
+      return;
+    }
+
+    const duplicate = store.accounts.some(
+      (acc) =>
+        acc.username.toLowerCase() === cleanUsername ||
+        acc.email.toLowerCase() === cleanEmail
+    );
+    if (duplicate) {
+      res.status(409).json({
+        message: 'Username atau email kerja tersebut sudah terdaftar.',
+      });
+      return;
+    }
+
+    const existingAdminCount = store.accounts.filter(
+      (a) => a.role === 'admin'
+    ).length;
+    const accountId = `adm-${Date.now()}-${crypto.randomBytes(2).toString('hex')}`;
+    const staffCode = `PN-STF-${String(existingAdminCount + 1).padStart(3, '0')}`;
+
+    const newAdminAccount: StoredAccount = {
+      id: accountId,
+      role: 'admin',
+      adminTier: validTier,
+      username: cleanUsername,
+      email: cleanEmail,
+      name: cleanName,
+      passwordHash: hashPassword(rawPassword),
+    };
+
+    const newAdminProfile: AdminProfile = {
+      staffCode,
+      username: cleanUsername,
+      name: cleanName,
+      email: cleanEmail,
+      phone: '',
+      roleTitle: mapAdminTierRoleTitle(validTier),
+      adminTier: validTier,
+      department: mapAdminTierDepartment(validTier),
+      shiftSchedule: 'Senin–Sabtu, 08:00–16:00 WIB',
+      joinedAt: getTodayIso(),
+      bio: `Administrator terdaftar (${mapAdminTierRoleTitle(validTier)}) pada portal Pustaka Nirmala.`,
+    };
+
+    store.accounts.push(newAdminAccount);
+    store.adminProfiles = store.adminProfiles ?? {};
+    store.adminProfiles[accountId] = newAdminProfile;
+    await persistStore(true);
+
+    const token = createSessionToken(newAdminAccount);
+    setSessionCookie(req, res, token);
+    res.status(201).json({
+      token,
+      isNewRegistration: true,
+      ...buildStateForAccount(newAdminAccount),
+    });
+  });
+
   // Logout
   app.post('/api/auth/logout', (req, res) => {
     clearSessionCookie(req, res);
@@ -1401,7 +1832,7 @@ export function createApiApp(): express.Express {
 
       const currentEmail =
         account.role === 'admin'
-          ? store.adminProfile.email.trim().toLowerCase()
+          ? resolveAdminProfileForAccount(account).email.trim().toLowerCase()
           : (store.userProfiles[account.id]?.email ?? account.email)
               .trim()
               .toLowerCase();
@@ -1541,7 +1972,13 @@ export function createApiApp(): express.Express {
           member.username = cleanUsername;
         }
       } else {
-        store.adminProfile.username = cleanUsername;
+        store.adminProfiles = store.adminProfiles ?? {};
+        const adminProfile = resolveAdminProfileForAccount(account);
+        adminProfile.username = cleanUsername;
+        store.adminProfiles[account.id] = adminProfile;
+        if (account.id === 'adm-rani-01') {
+          store.adminProfile.username = cleanUsername;
+        }
       }
 
       pendingOtps.delete(account.id);
@@ -2382,45 +2819,73 @@ export function createApiApp(): express.Express {
       const incoming = req.body as AdminProfile;
       const hasAvatarKey =
         req.body && Object.prototype.hasOwnProperty.call(req.body, 'avatarUrl');
+      const currentAdminProfile = resolveAdminProfileForAccount(adminAcc);
 
-      store.adminProfile = {
-        ...store.adminProfile,
+      const updatedProfile: AdminProfile = {
+        ...currentAdminProfile,
         name:
           typeof incoming.name === 'string' && incoming.name.trim()
             ? incoming.name.trim().slice(0, 100)
-            : store.adminProfile.name,
+            : currentAdminProfile.name,
         email:
           typeof incoming.email === 'string' && incoming.email.trim()
             ? incoming.email.trim().toLowerCase().slice(0, 120)
-            : store.adminProfile.email,
+            : currentAdminProfile.email,
         phone:
           typeof incoming.phone === 'string'
             ? incoming.phone.trim().slice(0, 40)
-            : store.adminProfile.phone,
+            : currentAdminProfile.phone,
         roleTitle:
           typeof incoming.roleTitle === 'string'
             ? incoming.roleTitle.trim().slice(0, 80)
-            : store.adminProfile.roleTitle,
+            : currentAdminProfile.roleTitle,
         department:
           typeof incoming.department === 'string'
             ? incoming.department.trim().slice(0, 100)
-            : store.adminProfile.department,
+            : currentAdminProfile.department,
         shiftSchedule:
           typeof incoming.shiftSchedule === 'string'
             ? incoming.shiftSchedule.trim().slice(0, 80)
-            : store.adminProfile.shiftSchedule,
+            : currentAdminProfile.shiftSchedule,
         bio:
           typeof incoming.bio === 'string'
             ? incoming.bio.trim().slice(0, 400)
-            : store.adminProfile.bio,
+            : currentAdminProfile.bio,
         avatarUrl: hasAvatarKey
           ? sanitizeImageDataOrUrl(incoming.avatarUrl)
-          : store.adminProfile.avatarUrl,
+          : currentAdminProfile.avatarUrl,
       };
 
-      adminAcc.name = store.adminProfile.name;
-      adminAcc.email = store.adminProfile.email;
+      store.adminProfiles = store.adminProfiles ?? {};
+      store.adminProfiles[adminAcc.id] = updatedProfile;
+      if (adminAcc.id === 'adm-rani-01') {
+        store.adminProfile = updatedProfile;
+      }
 
+      adminAcc.name = updatedProfile.name;
+      adminAcc.email = updatedProfile.email;
+
+      await persistStore(true);
+      res.json(buildStateForAccount(adminAcc));
+    }
+  );
+
+  // Super Admin rotates admin registration invite token
+  app.post(
+    '/api/admin/invite-code/rotate',
+    requireAdmin,
+    async (req: AuthenticatedRequest, res) => {
+      const adminAcc = store.accounts.find(
+        (a) => a.id === req.session!.accountId
+      )!;
+      const tier = adminAcc.adminTier ?? 'super_admin';
+      if (tier !== 'super_admin') {
+        res.status(403).json({
+          message: 'Hanya Super Admin yang dapat memperbarui token undangan admin.',
+        });
+        return;
+      }
+      store.adminInviteCode = generateInviteCode();
       await persistStore(true);
       res.json(buildStateForAccount(adminAcc));
     }

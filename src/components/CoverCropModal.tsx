@@ -17,22 +17,24 @@ import { AppLanguage } from '../types/library';
 
 interface CoverCropModalProps {
   language?: AppLanguage;
+  variant?: 'cover' | 'avatar';
   imageSrc: string | null;
   fallbackBgColor?: string;
   onClose: () => void;
   onApply: (croppedDataUrl: string) => void;
 }
 
-const CANVAS_WIDTH = 360;
-const CANVAS_HEIGHT = 480;
-
 export function CoverCropModal({
   language = 'id',
+  variant = 'cover',
   imageSrc,
   fallbackBgColor = '#F5E4EA',
   onClose,
   onApply,
 }: CoverCropModalProps) {
+  const isAvatar = variant === 'avatar';
+  const canvasWidth = isAvatar ? 320 : 360;
+  const canvasHeight = isAvatar ? 320 : 480;
   const isEn = language === 'en';
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const dragStartRef = useRef<{ x: number; y: number } | null>(null);
@@ -101,9 +103,9 @@ export function CoverCropModal({
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    ctx.clearRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
+    ctx.clearRect(0, 0, canvasWidth, canvasHeight);
     ctx.fillStyle = fallbackBgColor || '#F5E4EA';
-    ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
+    ctx.fillRect(0, 0, canvasWidth, canvasHeight);
 
     const rad = (rotation * Math.PI) / 180;
     const absCos = Math.abs(Math.cos(rad));
@@ -112,11 +114,11 @@ export function CoverCropModal({
       loadedImg.naturalWidth * absCos + loadedImg.naturalHeight * absSin;
     const effH =
       loadedImg.naturalWidth * absSin + loadedImg.naturalHeight * absCos;
-    const baseScale = Math.max(CANVAS_WIDTH / effW, CANVAS_HEIGHT / effH);
+    const baseScale = Math.max(canvasWidth / effW, canvasHeight / effH);
 
     ctx.save();
     ctx.filter = `brightness(${brightness}%) contrast(${contrast}%) saturate(${saturation}%)`;
-    ctx.translate(CANVAS_WIDTH / 2 + offsetX, CANVAS_HEIGHT / 2 + offsetY);
+    ctx.translate(canvasWidth / 2 + offsetX, canvasHeight / 2 + offsetY);
     ctx.rotate(rad);
     ctx.scale(flipH ? -1 : 1, flipV ? -1 : 1);
     ctx.scale(baseScale * zoom, baseScale * zoom);
@@ -128,6 +130,8 @@ export function CoverCropModal({
     ctx.restore();
   }, [
     loadedImg,
+    canvasWidth,
+    canvasHeight,
     fallbackBgColor,
     zoom,
     offsetX,
@@ -151,8 +155,8 @@ export function CoverCropModal({
       loadedImg.naturalWidth * absCos + loadedImg.naturalHeight * absSin;
     const effH =
       loadedImg.naturalWidth * absSin + loadedImg.naturalHeight * absCos;
-    const coverScale = Math.max(CANVAS_WIDTH / effW, CANVAS_HEIGHT / effH);
-    const containScale = Math.min(CANVAS_WIDTH / effW, CANVAS_HEIGHT / effH);
+    const coverScale = Math.max(canvasWidth / effW, canvasHeight / effH);
+    const containScale = Math.min(canvasWidth / effW, canvasHeight / effH);
     const fitZoom = Number((containScale / coverScale).toFixed(2));
     setZoom(Math.max(0.5, Math.min(3, fitZoom)));
     setOffsetX(0);
@@ -167,7 +171,7 @@ export function CoverCropModal({
   const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (!dragStartRef.current || !canvasRef.current) return;
     const rect = canvasRef.current.getBoundingClientRect();
-    const scaleFactor = CANVAS_WIDTH / Math.max(1, rect.width);
+    const scaleFactor = canvasWidth / Math.max(1, rect.width);
     const dx = (e.clientX - dragStartRef.current.x) * scaleFactor;
     const dy = (e.clientY - dragStartRef.current.y) * scaleFactor;
     dragStartRef.current = { x: e.clientX, y: e.clientY };
@@ -204,7 +208,15 @@ export function CoverCropModal({
       className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-[#2D2226]/60 backdrop-blur-xs"
       role="dialog"
       aria-modal="true"
-      aria-label={isEn ? 'Adjust & Crop Cover' : 'Atur & Potong Cover Koleksi'}
+      aria-label={
+        isAvatar
+          ? isEn
+            ? 'Adjust & Crop Profile Photo'
+            : 'Atur & Potong Foto Profil'
+          : isEn
+            ? 'Adjust & Crop Cover'
+            : 'Atur & Potong Cover Koleksi'
+      }
       onClick={onClose}
     >
       <div
@@ -219,14 +231,22 @@ export function CoverCropModal({
             </div>
             <div>
               <h2 className="font-serif text-xl sm:text-2xl font-semibold text-[#2D2226]">
-                {isEn
-                  ? 'Adjust & Crop Collection Cover'
-                  : 'Atur, Crop & Sesuaikan Cover'}
+                {isAvatar
+                  ? isEn
+                    ? 'Adjust & Crop Profile Photo'
+                    : 'Atur, Crop & Sesuaikan Foto Profil'
+                  : isEn
+                    ? 'Adjust & Crop Collection Cover'
+                    : 'Atur, Crop & Sesuaikan Cover'}
               </h2>
               <p className="text-xs text-[#6E5A62]">
-                {isEn
-                  ? 'Drag the image to reposition, zoom to cut, rotate, or adjust lighting (3:4 cover frame).'
-                  : 'Geser gambar untuk memposisikan, zoom untuk memotong (cut/crop), putar, atau atur pencahayaan.'}
+                {isAvatar
+                  ? isEn
+                    ? 'Drag photo to center face, zoom to cut, rotate, or adjust brightness (1:1 avatar frame).'
+                    : 'Geser foto untuk memposisikan wajah, zoom untuk memotong, putar, atau atur pencahayaan (1:1).'
+                  : isEn
+                    ? 'Drag the image to reposition, zoom to cut, rotate, or adjust lighting (3:4 cover frame).'
+                    : 'Geser gambar untuk memposisikan, zoom untuk memotong (cut/crop), putar, atau atur pencahayaan.'}
               </p>
             </div>
           </div>
@@ -243,9 +263,15 @@ export function CoverCropModal({
 
         {/* Body */}
         <div className="p-6 grid grid-cols-1 md:grid-cols-12 gap-6 items-start">
-          {/* Left: Interactive 3:4 Crop Viewport */}
+          {/* Left: Interactive Crop Viewport */}
           <div className="md:col-span-6 flex flex-col items-center space-y-3">
-            <div className="relative w-[240px] sm:w-[270px] aspect-[3/4] rounded-2xl overflow-hidden border-2 border-[#B5536E] bg-[#FAF2F4] shadow-md select-none">
+            <div
+              className={`relative ${
+                isAvatar
+                  ? 'w-[250px] sm:w-[270px] aspect-square'
+                  : 'w-[240px] sm:w-[270px] aspect-[3/4]'
+              } rounded-2xl overflow-hidden border-2 border-[#B5536E] bg-[#FAF2F4] shadow-md select-none`}
+            >
               {loadError ? (
                 <div className="h-full w-full p-5 flex items-center justify-center text-center text-xs text-[#A62639]">
                   {loadError}
@@ -254,8 +280,8 @@ export function CoverCropModal({
                 <>
                   <canvas
                     ref={canvasRef}
-                    width={CANVAS_WIDTH}
-                    height={CANVAS_HEIGHT}
+                    width={canvasWidth}
+                    height={canvasHeight}
                     onPointerDown={handlePointerDown}
                     onPointerMove={handlePointerMove}
                     onPointerUp={handlePointerUp}
@@ -278,6 +304,13 @@ export function CoverCropModal({
                     <div className="border-r border-[#FFFFFF]/35" />
                     <div />
                   </div>
+
+                  {isAvatar && (
+                    <div
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-3 rounded-full border border-dashed border-[#FFFFFF]/80 shadow-[0_0_0_999px_rgba(45,34,38,0.18)]"
+                    />
+                  )}
                 </>
               )}
             </div>
@@ -360,7 +393,15 @@ export function CoverCropModal({
                   className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium text-[#783447] bg-[#FFFFFF] hover:bg-[#FDF9FA] border border-[#EEDCE2] rounded-lg cursor-pointer"
                 >
                   <Maximize2 className="w-3 h-3" />
-                  <span>{isEn ? 'Fill Frame (3:4)' : 'Isi Penuh (3:4)'}</span>
+                  <span>
+                    {isAvatar
+                      ? isEn
+                        ? 'Fill Frame (1:1)'
+                        : 'Isi Penuh (1:1)'
+                      : isEn
+                        ? 'Fill Frame (3:4)'
+                        : 'Isi Penuh (3:4)'}
+                  </span>
                 </button>
                 <button
                   type="button"
@@ -532,7 +573,15 @@ export function CoverCropModal({
             className="inline-flex items-center gap-2 px-5 py-2 text-sm font-semibold text-[#FFFFFF] bg-[#B5536E] hover:bg-[#9E435C] disabled:opacity-50 rounded-xl cursor-pointer"
           >
             <Check className="w-4 h-4" />
-            <span>{isEn ? 'Apply Cover' : 'Terapkan Hasil Crop'}</span>
+            <span>
+              {isAvatar
+                ? isEn
+                  ? 'Apply Profile Photo'
+                  : 'Terapkan Foto Profil'
+                : isEn
+                  ? 'Apply Cover'
+                  : 'Terapkan Hasil Crop'}
+            </span>
           </button>
         </div>
       </div>

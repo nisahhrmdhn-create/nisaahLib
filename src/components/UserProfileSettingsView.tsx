@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   Camera,
   Check,
+  Crop,
   Globe,
   Lock,
   Palette,
@@ -26,8 +27,9 @@ import {
 } from '../types/library';
 import { formatDateId } from '../utils/formatters';
 import { getAppCopy } from '../utils/i18n';
-import { resizeAvatarFile } from '../utils/imageUpload';
+import { readImageFileAsDataUrl } from '../utils/imageUpload';
 import { AccountSecurityCard } from './AccountSecurityCard';
+import { CoverCropModal } from './CoverCropModal';
 import { MemberActivationBanner } from './MemberActivationBanner';
 
 interface DeleteMyAccountSectionProps {
@@ -250,32 +252,51 @@ export function UserProfileView({
   const [form, setForm] = useState<UserProfile>(profile);
   const [savedNotice, setSavedNotice] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
+  const [rawAvatarSource, setRawAvatarSource] = useState<string | null>(null);
+  const [avatarCropSrc, setAvatarCropSrc] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     setForm(profile);
   }, [profile]);
 
+  useEffect(() => {
+    setRawAvatarSource(null);
+    setAvatarCropSrc(null);
+  }, [profile.id]);
+
   const handleAvatarChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
     setUploadError(null);
     try {
-      const dataUrl = await resizeAvatarFile(file);
-      const updated = { ...form, avatarUrl: dataUrl };
-      setForm(updated);
-      onSaveProfile(updated);
+      const dataUrl = await readImageFileAsDataUrl(file);
+      setRawAvatarSource(dataUrl);
+      setAvatarCropSrc(dataUrl);
     } catch (err) {
       setUploadError(
-        err instanceof Error ? err.message : 'Gagal mengunggah foto profil.'
+        err instanceof Error
+          ? err.message
+          : isEn
+            ? 'Failed to load profile photo.'
+            : 'Gagal memuat foto profil.'
       );
     } finally {
       e.target.value = '';
     }
   };
 
+  const handleApplyAvatarCrop = (croppedDataUrl: string) => {
+    const updated = { ...form, avatarUrl: croppedDataUrl };
+    setForm(updated);
+    setAvatarCropSrc(null);
+    onSaveProfile(updated);
+  };
+
   const handleRemoveAvatar = () => {
     const updated = { ...form, avatarUrl: undefined };
+    setRawAvatarSource(null);
+    setAvatarCropSrc(null);
     setForm(updated);
     onSaveProfile(updated);
   };
@@ -373,14 +394,26 @@ export function UserProfileView({
               </button>
 
               {form.avatarUrl && (
-                <button
-                  type="button"
-                  onClick={handleRemoveAvatar}
-                  className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium text-[#A62639] bg-[#FDE8EA]/80 hover:bg-[#FDE8EA] rounded-xl cursor-pointer"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                  <span>{isEn ? 'Remove' : 'Hapus'}</span>
-                </button>
+                <>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setAvatarCropSrc(rawAvatarSource ?? form.avatarUrl ?? null)
+                    }
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#783447] bg-[#FFFFFF]/85 hover:bg-[#FFFFFF] border border-[#E5C5D0] rounded-xl cursor-pointer whitespace-nowrap"
+                  >
+                    <Crop className="w-3.5 h-3.5" />
+                    <span>{isEn ? 'Adjust / Crop' : 'Sesuaikan / Crop'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleRemoveAvatar}
+                    className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium text-[#A62639] bg-[#FDE8EA]/80 hover:bg-[#FDE8EA] rounded-xl cursor-pointer whitespace-nowrap"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>{isEn ? 'Remove' : 'Hapus'}</span>
+                  </button>
+                </>
               )}
             </div>
 
@@ -587,6 +620,15 @@ export function UserProfileView({
         language={language}
         username={profile.username}
         onDeleteMyAccount={onDeleteMyAccount}
+      />
+
+      <CoverCropModal
+        language={language}
+        variant="avatar"
+        imageSrc={avatarCropSrc}
+        fallbackBgColor="#F6DCE5"
+        onClose={() => setAvatarCropSrc(null)}
+        onApply={handleApplyAvatarCrop}
       />
     </div>
   );

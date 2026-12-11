@@ -30,6 +30,7 @@ export const INITIAL_ACCOUNTS: RegisteredAccount[] = [
   {
     id: 'adm-rani-01',
     role: 'admin',
+    adminTier: 'super_admin',
     username: 'pustakawan',
     email: 'pustakawan@pustakanirmala.id',
     password: 'pustakawan',
@@ -57,6 +58,7 @@ export const INITIAL_ADMIN_PROFILE: AdminProfile = {
   email: 'pustakawan@pustakanirmala.id',
   phone: '0811-2240-9801',
   roleTitle: 'Kepala Kurasi & Sirkulasi',
+  adminTier: 'super_admin',
   department: 'Divisi Layanan Perpustakaan Digital',
   shiftSchedule: 'Senin–Sabtu, 08:00–16:00 WIB',
   joinedAt: '2023-08-01',
